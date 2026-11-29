@@ -1,23 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
-
-export async function POST(request: Request) {
-  const body = await request.json();
-  const noteId = String(body.noteId ?? "");
-  const visibility = String(body.visibility ?? "");
-
-  if (!noteId || (visibility !== "public" && visibility !== "private")) {
-    return Response.json({ error: "noteId and a visibility of 'public' or 'private' are required." }, { status: 400 });
-  }
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("notes")
-    .update({ visibility, updated_at: new Date().toISOString() })
-    .eq("id", noteId);
-
-  if (error) {
-    return Response.json({ error: error.message }, { status: 400 });
-  }
-
-  return Response.json({ ok: true });
+// Notes are always private (0061). Kept so an old open tab gets a clear answer.
+export async function POST() {
+  return Response.json({ error: "Notes are always private." }, { status: 400 });
 }

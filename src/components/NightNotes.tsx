@@ -59,6 +59,11 @@ async function post(path: string, body: Record<string, unknown>) {
 
 const formatWhen = (iso: string | null) => formatDate(iso, true);
 
+// A note's small controls: hidden until you hover the note or write in it
+// (always shown on touch screens, which can't hover).
+const QUIET =
+  "flex flex-wrap items-center gap-2 text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+
 // Night DS Display View. Every note lives for its time frame, then
 // archives itself, so you keep letting go and starting fresh.
 // The list, filters, and sort come back as you left them (saved with the
@@ -96,6 +101,7 @@ export function NightNotes({
   const [newLabel, setNewLabel] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [dragging, setDragging] = useState<NoteRow | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
 
   const deleting = useUndoDelete<NoteRow>((note) => {
     post("/api/notes/delete", { noteId: note.id })
@@ -150,7 +156,7 @@ export function NightNotes({
 
   async function addNote() {
     const body = newBody.trim();
-    if (!primaryId || !body) return;
+    if (!primaryId || !body || isAdding) return;
     setIsAdding(true);
     await run("/api/notes", {
       dictionaryId: primaryId,
@@ -160,6 +166,7 @@ export function NightNotes({
       timeZone: timeZone(),
     });
     setNewBody("");
+    setNewLabel("");
     setIsAdding(false);
   }
 
@@ -198,6 +205,9 @@ export function NightNotes({
             </option>
           ))}
         </select>
+        <button type="button" onClick={() => setShowFilters((v) => !v)} aria-pressed={showFilters} className="text-xs text-neutral-500 underline">
+          Filter
+        </button>
         <div className="ml-auto flex items-center gap-1 text-xs">
           {(["lines", "cards"] as const).map((l) => (
             <button
@@ -213,7 +223,8 @@ export function NightNotes({
         </div>
       </div>
 
-      {/* Filters: pick any number. Nothing picked shows everything. */}
+      {/* Filters: tucked away. Pick any number; nothing picked shows everything. */}
+      {(showFilters || timeFrameFilter.length > 0 || labelFilter.length > 0) && (
       <div className="flex flex-col gap-1.5">
         <FilterChips
           title="Time frame"
@@ -228,41 +239,43 @@ export function NightNotes({
           onChange={setLabelFilter}
         />
       </div>
+      )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       {deleting.pending && <UndoBar text={deleting.pending.body.split("\n")[0]} onUndo={deleting.undo} />}
 
+      {/* The next note: just start typing. It saves when you click away or press Ctrl+Enter. */}
       {state === "active" && primaryId && (
-        <div className="flex flex-col gap-2 rounded-md border border-neutral-200 p-3">
+        <div className="group flex flex-col gap-1">
           <textarea
             value={newBody}
             onChange={(e) => setNewBody(e.target.value)}
-            placeholder="Write a new note..."
-            rows={2}
-            className="rounded-md border border-neutral-300 px-2 py-1 text-sm"
+            onBlur={addNote}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                addNote();
+              }
+            }}
+            placeholder={isAdding ? "Saving..." : "Start typing..."}
+            rows={newBody ? Math.min(6, Math.max(2, Math.ceil(newBody.length / 80))) : 1}
+            aria-label="New note"
+            className="resize-y rounded-md border border-transparent px-2 py-1 text-sm hover:border-neutral-200 focus:border-neutral-300"
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`${QUIET} ${newBody ? "opacity-100" : ""}`}>
             <TimeFrameSelect value={newTimeFrame} onChange={setNewTimeFrame} />
             <LabelSelect value={newLabel} onChange={setNewLabel} />
-            <button
-              type="button"
-              disabled={isAdding || !newBody.trim()}
-              onClick={addNote}
-              className="rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white disabled:opacity-40"
-            >
-              Add note
-            </button>
           </div>
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading && shownNotes.length === 0 ? (
         <p className="text-sm text-neutral-400">Loading...</p>
       ) : shownNotes.length === 0 ? (
-        <p className="text-sm text-neutral-400">
-          {state === "active" ? "No notes here. Write one above." : state === "done" ? "Nothing done here yet." : "Nothing archived here."}
-        </p>
+        state !== "active" && (
+          <p className="text-sm text-neutral-400">{state === "done" ? "Nothing done here yet." : "Nothing archived here."}</p>
+        )
       ) : (
         <ul className={cards ? "grid grid-cols-1 gap-3 sm:grid-cols-3" : "flex flex-col divide-y divide-neutral-100"}>
           {shownNotes.map((note, index) => (
@@ -361,7 +374,7 @@ function NoteItem({
         if (canDrop) onRun("/api/notes/reorder", { noteId: dragging.id, targetId: note.id });
         onDragChange(null);
       }}
-      className={`flex flex-col gap-2 ${card ? "rounded-md border border-neutral-200 bg-neutral-50 p-2" : "py-3"} ${dragging?.id === note.id ? "opacity-40" : ""} ${canDrop ? "hover:bg-blue-50" : ""}`}
+      className={`group flex flex-col gap-1 ${card ? "rounded-md border border-neutral-200 bg-neutral-50 p-2" : "py-3"} ${dragging?.id === note.id ? "opacity-40" : ""} ${canDrop ? "hover:bg-blue-50" : ""}`}
     >
       {note.authorName && <p className="px-2 text-xs font-medium text-neutral-500">{note.mine ? "You" : note.authorName}</p>}
       <textarea
@@ -377,7 +390,7 @@ function NoteItem({
       />
 
       {note.mine && (
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className={QUIET}>
         {/* Moving notes only makes sense in My order. */}
         {isActive && canReorder && (
           <div className="flex items-center">
@@ -452,29 +465,15 @@ function NoteItem({
             <>
               <button
                 type="button"
-                onClick={() =>
-                  onRun("/api/notes/visibility", {
-                    noteId: note.id,
-                    visibility: note.visibility === "public" ? "private" : "public",
-                  })
-                }
-                className={`rounded-full px-2 py-0.5 font-medium ${
-                  note.visibility === "public" ? "bg-neutral-900 text-white" : "border border-neutral-300 text-neutral-600"
-                }`}
-              >
-                {note.visibility === "public" ? "Public" : "Private"}
-              </button>
-              <button
-                type="button"
                 onClick={() => onRun("/api/notes/done", { noteId: note.id })}
-                className="rounded-full border border-neutral-300 px-2 py-0.5 font-medium hover:border-neutral-900"
+                className="text-neutral-500 hover:text-neutral-900"
               >
-                Mark done
+                Done
               </button>
               <button
                 type="button"
                 onClick={() => onRun("/api/notes/archive", { noteId: note.id })}
-                className="rounded-full border border-neutral-300 px-2 py-0.5 font-medium"
+                className="text-neutral-500 hover:text-neutral-900"
               >
                 Archive
               </button>
@@ -531,7 +530,7 @@ function TimeFrameSelect({ value, onChange }: { value: TimeFrame; onChange: (tf:
       value={value}
       onChange={(e) => onChange(e.target.value as TimeFrame)}
       aria-label="Time frame"
-      className="rounded-md border border-neutral-300 px-2 py-0.5 text-xs"
+      className="bg-transparent text-xs text-neutral-500 hover:text-neutral-900"
     >
       {TIME_FRAMES.map((tf) => (
         <option key={tf} value={tf}>
@@ -549,7 +548,7 @@ function LabelSelect({ value, onChange }: { value: string; onChange: (label: str
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-label="Label"
-      className="rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-xs"
+      className="bg-transparent text-xs text-neutral-500 hover:text-neutral-900"
     >
       <option value="">no label</option>
       {NOTE_LABELS.map((label) => (

@@ -30,6 +30,27 @@ export function HideButton({ side, hidden, onToggle }: { side: "left" | "right";
   );
 }
 
+// Logged out: the same nine rows as My List, so the box keeps its size.
+export function NavPanelLoggedOut() {
+  return (
+    <div className={SIDE}>
+      <div className={HEAD}>
+        <span className="text-[var(--foreground)] underline">My List</span>
+      </div>
+      <ol className="flex flex-col px-1.5 pb-2">
+        {HOTKEY_NUMBERS.map((n, i) => (
+          <li key={n} className="flex items-center gap-1">
+            <span className="w-3 shrink-0 text-right text-xs text-[var(--muted)]">{n}</span>
+            <span className={`${ROW} hover:bg-transparent ${i === 0 ? "text-[var(--muted)]" : "text-[var(--muted)] opacity-50"}`}>
+              {i === 0 ? "Log in to keep your list." : "·"}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 // Nav: My List (1 to 9, your hotkeys, the word list) or Recent.
 export function NavPanel({
   slots,

@@ -8,7 +8,7 @@ import { connectMatch, createWord, saveWord as saveWordAction, type WordType } f
 import { OrgPosts } from "./OrgPosts";
 import { visibilityOf } from "@/lib/visibility";
 import { HotkeyBox, MicIcon, PANEL_TITLES, Panel, TypePicker, WordKind } from "./StardustParts";
-import { CardGrid, HideButton, NavPanel, SearchPanel, ToolsPanel, type Preview, type Slot } from "./HomeParts";
+import { CardGrid, HideButton, NavPanel, NavPanelLoggedOut, SearchPanel, ToolsPanel, type Preview, type Slot } from "./HomeParts";
 import { usePreferences } from "@/lib/use-preferences";
 import { HOTKEY_NUMBERS, type Hotkey } from "@/lib/preferences";
 import { StardustDisplay, type Box } from "./StardustDisplay";
@@ -845,9 +845,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
             {isLoggedIn ? (
               <NavPanel resolve={resolveSlot} slots={slots} nouns={nouns} onOpenSlot={openSlot} onSetSlot={setSlot} onOpenNoun={(n) => openWord(n.kind, n.id)} onHide={() => setHideLeft(true)} />
             ) : (
-              <Panel title="My List">
-                <p className="text-sm text-[var(--muted)]">Log in to keep your list.</p>
-              </Panel>
+              <NavPanelLoggedOut />
             )}
             <ToolsPanel onTool={(k) => (isLoggedIn ? pickTool(k) : setReply("Log in to use your tools."))} />
           </aside>
