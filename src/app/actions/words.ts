@@ -153,6 +153,72 @@ export async function deleteCard(id: string) {
   await supabase.from("noun_visits").delete().eq("user_id", user.id).eq("kind", "mine").eq("ref_id", id);
 }
 
+// Archives a card (hidden from Cards) or brings it back. Needs 0062.
+export async function archiveCard(id: string, archived: boolean) {
+  const { supabase, user } = await signedIn();
+  const { error } = await supabase
+    .from("my_words")
+    .update({ archived_at: archived ? new Date().toISOString() : null })
+    .eq("id", id)
+    .eq("owner_user_id", user.id);
+  if (error) throw new Error(/archived_at/.test(error.message) ? "Archive needs migration 0062." : error.message);
+}
+
+export type ArchivedCard = { id: string; word: string; archivedAt: string };
+
+export async function archivedCards(): Promise<ArchivedCard[]> {
+  const { supabase, user } = await signedIn();
+  const { data, error } = await supabase
+    .from("my_words")
+    .select("id, word, archived_at")
+    .eq("owner_user_id", user.id)
+    .not("archived_at", "is", null)
+    .order("archived_at", { ascending: false });
+  if (error) return [];
+  return (data ?? []).map((w) => ({ id: w.id, word: w.word, archivedAt: w.archived_at }));
+}
+
+// Turns a card into one entry in your journal, or one note in your notes
+// (your first one; made if you have none). The whole card becomes one entry.
+export async function moveCard(id: string, to: "journal" | "notes"): Promise<Made> {
+  const { supabase, user } = await signedIn();
+  const { data: card, error: readError } = await supabase
+    .from("my_words")
+    .select("word, body, place, people")
+    .eq("id", id)
+    .eq("owner_user_id", user.id)
+    .maybeSingle();
+  if (readError || !card) throw new Error("Couldn't find that card.");
+
+  const displayKind = to === "notes" ? "notes_list" : "journal";
+  const { data: mine } = await supabase
+    .from("dictionaries")
+    .select("id, name, address, scope, created_at")
+    .eq("owner_user_id", user.id)
+    .eq("display_kind", displayKind)
+    .eq("status", "approved")
+    .neq("scope", "group")
+    .order("created_at");
+  let book = (mine ?? []).find((d) => !d.address?.startsWith("idea-") && !d.address?.startsWith("event-") && d.address !== "bet-stories");
+  if (!book) {
+    const name = to === "notes" ? "My Notes" : "My Journal";
+    const { data: newId, error } = await supabase.rpc("create_notebook", { p_style: to === "notes" ? "night" : "journal", p_name: name, p_shared: false });
+    if (error) throw new Error(error.message);
+    book = { id: newId as string, name, address: "", scope: "personal", created_at: "" };
+  }
+
+  const text = card.body.trim() ? `${card.word}\n\n${card.body.trim()}` : card.word;
+  const { error } =
+    to === "notes"
+      ? await supabase.from("notes").insert({ dictionary_id: book.id, owner_user_id: user.id, body: text, place: card.place, people: card.people, time_frame: "life" })
+      : await supabase.from("journal_entries").insert({ dictionary_id: book.id, owner_user_id: user.id, body: text, place: card.place, people: card.people });
+  if (error) throw new Error(error.message);
+
+  await supabase.from("my_words").delete().eq("id", id).eq("owner_user_id", user.id);
+  await supabase.from("noun_visits").delete().eq("user_id", user.id).eq("kind", "mine").eq("ref_id", id);
+  return { open: "view", id: book.id, name: book.name, displayKind, belongs: "personal" };
+}
+
 // Saves the open word's word, body, and tags.
 export async function saveWord(kind: string, id: string, w: { word: string; body: string; place: string; people: string; visibility: string }) {
   const { supabase, user } = await signedIn();

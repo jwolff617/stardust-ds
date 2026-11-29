@@ -71,7 +71,11 @@ export async function listMine(supabase: SupabaseClient, userId: string, thing: 
   }
   if (thing === "noun") {
     // Cards. "My Card" is always first; it's made the first time you open Cards.
-    const read = () => supabase.from("my_words").select("id, word, body, place, created_at").eq("owner_user_id", userId).order("word");
+    type W = { id: string; word: string; body: string; place: string; created_at: string; archived_at?: string | null };
+    const read = async () => {
+      const { data } = await supabase.from("my_words").select("*").eq("owner_user_id", userId).order("word");
+      return { data: ((data ?? []) as W[]).filter((w) => !w.archived_at) };
+    };
     let { data } = await read();
     if (data && !data.some((w) => w.word.toLowerCase() === MY_CARD.toLowerCase())) {
       await supabase.from("my_words").insert({ owner_user_id: userId, word: MY_CARD, body: "", visibility: "private" });

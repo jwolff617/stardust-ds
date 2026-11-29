@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ProfileFields } from "./ProfileFields";
-import { getDisplayName, setDisplayName } from "@/app/actions/words";
+import { archiveCard, archivedCards, deleteCard, getDisplayName, setDisplayName, type ArchivedCard } from "@/app/actions/words";
 import { HOTKEY_NUMBERS, type Hotkey } from "@/lib/preferences";
 import { usePreferences } from "@/lib/use-preferences";
 
@@ -83,6 +83,8 @@ export function Settings({
 
       {isLoggedIn && <NameSetting />}
 
+      {isLoggedIn && <ArchivedCards />}
+
       {privateProfileId && (
         <div>
           <h2 className="mb-1 text-sm font-semibold">Private</h2>
@@ -122,6 +124,66 @@ export function Settings({
           </ol>
         )}
       </div>
+    </div>
+  );
+}
+
+// Archived cards: bring one back to Cards, or delete it for good.
+function ArchivedCards() {
+  const [cards, setCards] = useState<ArchivedCard[] | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    archivedCards().then(setCards).catch(() => setCards([]));
+  }, []);
+  const drop = (id: string) => setCards((list) => (list ?? []).filter((c) => c.id !== id));
+  return (
+    <div>
+      <h2 className="mb-1 text-sm font-semibold">Archived cards</h2>
+      {cards === null ? (
+        <p className="text-sm opacity-60">Loading...</p>
+      ) : cards.length === 0 ? (
+        <p className="text-sm opacity-60">None. Archive a card from Cards and it waits here.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-[var(--line)]">
+          {cards.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{c.word}</span>
+              <button
+                type="button"
+                className="text-xs underline opacity-70 hover:opacity-100"
+                onClick={async () => {
+                  try {
+                    await archiveCard(c.id, false);
+                    drop(c.id);
+                    setNote(`"${c.word}" is back in Cards.`);
+                  } catch (e) {
+                    setNote((e as Error).message);
+                  }
+                }}
+              >
+                Restore
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete ${c.word}`}
+                className="px-1 text-base leading-none opacity-70 hover:opacity-100"
+                onClick={async () => {
+                  if (!window.confirm(`Delete the card "${c.word}"? This can't be undone.`)) return;
+                  try {
+                    await deleteCard(c.id);
+                    drop(c.id);
+                  } catch (e) {
+                    setNote((e as Error).message);
+                  }
+                }}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note && <p className="mt-1 text-xs opacity-70">{note}</p>}
     </div>
   );
 }

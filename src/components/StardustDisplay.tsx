@@ -42,6 +42,8 @@ export function StardustDisplay({
   onStarNoun = () => {},
   onOpenGroup,
   onConnect,
+  onDeleteCard,
+  onArchiveCard,
 }: {
   box: Box;
   body: string;
@@ -62,6 +64,9 @@ export function StardustDisplay({
   onOpenGroup?: (id: string) => void;
   // Contact a match: makes your two-person group.
   onConnect?: (entryId: string) => void;
+  // Cards in a list: archive, or delete (asks first).
+  onDeleteCard?: (item: FoundWord) => void;
+  onArchiveCard?: (item: FoundWord) => void;
 }) {
   switch (box.mode) {
     case "spark":
@@ -90,8 +95,22 @@ export function StardustDisplay({
         <ul className="flex flex-col divide-y divide-[var(--line)] pr-6">
           {box.title && <li className="pb-2 text-xs font-medium text-[var(--muted)]">{box.title}</li>}
           {box.items.map((item) => (
-            <li key={`${item.kind}-${item.id}`}>
-              <button type="button" onClick={() => onOpen(item)} className="flex w-full flex-col gap-1 py-3 text-left hover:opacity-70">
+            <li key={`${item.kind}-${item.id}`} className="group relative">
+              {item.kind === "mine" && (onDeleteCard || onArchiveCard) && (
+                <span className="absolute right-0 top-3 flex items-center gap-3 text-xs text-[var(--muted)]">
+                  {onArchiveCard && (
+                    <button type="button" onClick={() => onArchiveCard(item)} className="underline hover:text-[var(--foreground)]">
+                      Archive
+                    </button>
+                  )}
+                  {onDeleteCard && (
+                    <button type="button" onClick={() => onDeleteCard(item)} aria-label={`Delete ${item.word}`} title="Delete" className="px-1 text-base leading-none hover:text-[var(--foreground)]">
+                      ×
+                    </button>
+                  )}
+                </span>
+              )}
+              <button type="button" onClick={() => onOpen(item)} className={`flex w-full flex-col gap-1 py-3 text-left hover:opacity-70 ${item.kind === "mine" ? "pr-24" : ""}`}>
                 <span className="flex items-baseline gap-2">
                   <span className="font-semibold">{item.word}</span>
                   <TypePill type={item.kind} />

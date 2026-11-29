@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { DictionaryPopup } from "./DictionaryPopup";
 import type { Belongs, MyDictionary } from "./DictionaryView";
 import { signOut } from "@/app/login/actions";
-import { connectMatch, createWord, deleteCard, saveWord as saveWordAction, type WordType } from "@/app/actions/words";
+import { archiveCard, connectMatch, createWord, deleteCard, moveCard, saveWord as saveWordAction, type WordType } from "@/app/actions/words";
 import { OrgPosts } from "./OrgPosts";
 import { visibilityOf } from "@/lib/visibility";
 import { HotkeyBox, MicIcon, PANEL_TITLES, Panel, TypePicker, WordKind } from "./StardustParts";
@@ -683,6 +683,12 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
   }
 
   // Tools: open what each letter opens. Match asks which profile.
+  // A card left the Cards list (deleted, archived, or moved).
+  function dropFromList(id: string) {
+    setBox((b) => (b.mode === "results" ? { ...b, items: b.items.filter((i) => i.id !== id) } : b));
+    if (lastResults.current) lastResults.current = { ...lastResults.current, items: lastResults.current.items.filter((i) => i.id !== id) };
+  }
+
   function pickTool(key: string) {
     showDisplay();
     if (key === "m") return send("match");
@@ -922,6 +928,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
                   try {
                     setDirty(false);
                     await deleteCard(ref.id);
+                    dropFromList(ref.id);
                     loadNouns();
                     clearStep();
                     setReply("Card deleted.");
@@ -933,6 +940,54 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
               >
                 Delete
               </button>
+            )}
+            {box.mode === "word" && canSave && ref?.kind === "mine" && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!ref) return;
+                  try {
+                    flushSave();
+                    await archiveCard(ref.id, true);
+                    dropFromList(ref.id);
+                    loadNouns();
+                    clearStep();
+                    setReply(`Archived "${word}". Find it in Settings.`);
+                  } catch (e) {
+                    setReply((e as Error).message);
+                  }
+                }}
+                className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]"
+              >
+                Archive
+              </button>
+            )}
+            {box.mode === "word" && canSave && ref?.kind === "mine" && (
+              <select
+                value=""
+                aria-label="Move this card"
+                onChange={async (e) => {
+                  const to = e.target.value as "journal" | "notes";
+                  if (!ref || !to) return;
+                  if (!window.confirm(`Move "${word}" into your ${to} as one ${to === "notes" ? "note" : "entry"}? The card goes away.`)) return;
+                  try {
+                    flushSave();
+                    await new Promise((r) => setTimeout(r, 300));
+                    await moveCard(ref.id, to);
+                    dropFromList(ref.id);
+                    loadNouns();
+                    clearStep();
+                    setReply(`Moved into your ${to}.`);
+                  } catch (err) {
+                    setReply((err as Error).message);
+                  }
+                }}
+                className="shrink-0 bg-transparent text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                <option value="">Move to...</option>
+                <option value="journal">Journal</option>
+                <option value="notes">Notes</option>
+              </select>
             )}
 
             {openType && <WordKind type={openType} />}
@@ -1007,6 +1062,26 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
               onOpenNoun={(n) => openWord(n.kind, n.id)}
               onStarNoun={starNoun}
               onOpenGroup={(id) => openWord("notebook", id)}
+              onDeleteCard={async (item) => {
+                if (!window.confirm(`Delete the card "${item.word}"? This can't be undone.`)) return;
+                try {
+                  await deleteCard(item.id);
+                  dropFromList(item.id);
+                  loadNouns();
+                } catch (e) {
+                  setReply((e as Error).message);
+                }
+              }}
+              onArchiveCard={async (item) => {
+                try {
+                  await archiveCard(item.id, true);
+                  dropFromList(item.id);
+                  loadNouns();
+                  setReply(`Archived "${item.word}". Find it in Settings.`);
+                } catch (e) {
+                  setReply((e as Error).message);
+                }
+              }}
               onConnect={(entryId) => {
                 setSending(true);
                 connectMatch(entryId)
