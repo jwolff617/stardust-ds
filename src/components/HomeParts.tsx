@@ -171,6 +171,7 @@ export function NavPanel({
 export const TOOLS: { key: string; label: string; icon: string }[] = [
   { key: "j", label: "journal", icon: "journal" },
   { key: "n", label: "notes", icon: "note" },
+  { key: "w", label: "cards", icon: "noun" },
   { key: "g", label: "groups", icon: "group" },
   { key: "i", label: "ideas", icon: "idea" },
   { key: "o", label: "orgs", icon: "org" },

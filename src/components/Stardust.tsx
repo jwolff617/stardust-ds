@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { DictionaryPopup } from "./DictionaryPopup";
 import type { Belongs, MyDictionary } from "./DictionaryView";
 import { signOut } from "@/app/login/actions";
-import { connectMatch, createWord, saveWord as saveWordAction, type WordType } from "@/app/actions/words";
+import { connectMatch, createWord, deleteCard, saveWord as saveWordAction, type WordType } from "@/app/actions/words";
 import { OrgPosts } from "./OrgPosts";
 import { visibilityOf } from "@/lib/visibility";
 import { HotkeyBox, MicIcon, PANEL_TITLES, Panel, TypePicker, WordKind } from "./StardustParts";
@@ -914,10 +914,31 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
               </button>
             )}
 
+            {box.mode === "word" && canSave && ref?.kind === "mine" && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!ref || !window.confirm(`Delete the card "${word}"? This can't be undone.`)) return;
+                  try {
+                    setDirty(false);
+                    await deleteCard(ref.id);
+                    loadNouns();
+                    clearStep();
+                    setReply("Card deleted.");
+                  } catch (e) {
+                    setReply((e as Error).message);
+                  }
+                }}
+                className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]"
+              >
+                Delete
+              </button>
+            )}
+
             {openType && <WordKind type={openType} />}
             {isLoggedIn && (
-              <button type="button" onClick={() => setView("grid")} className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]" title="Back to your cards">
-                Cards
+              <button type="button" onClick={() => setView("grid")} className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]" title="Back to your home grid">
+                Home
               </button>
             )}
             {box.mode === "word" && canSave && (

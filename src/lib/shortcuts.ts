@@ -15,7 +15,7 @@ export const LETTERS: Record<string, { label: string; thing?: string; panel?: "p
   r: { label: "resource profile", panel: "profile", section: "resource" },
   l: { label: "idea profile", panel: "profile", section: "idea" },
   b: { label: "inbox", panel: "inbox" },
-  w: { label: "your nouns", thing: "noun" },
+  w: { label: "cards", thing: "noun" },
   p: { label: "person profile", panel: "profile", section: "person" },
   s: { label: "settings", panel: "settings" },
 
@@ -24,6 +24,8 @@ export const LETTERS: Record<string, { label: string; thing?: string; panel?: "p
   pi: { label: "idea profile", panel: "profile", section: "idea" },
   pr: { label: "resource profile", panel: "profile", section: "resource" },
 };
+
+export const MY_CARD = "My Card";
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -68,8 +70,15 @@ export async function listMine(supabase: SupabaseClient, userId: string, thing: 
     return (data ?? []).map((e) => ({ kind: "resource", id: e.id, word: e.word, body: e.body, place: e.place || undefined, details: e.side === "seek" ? "need" : "have", time: fmt(e.created_at), createdAt: e.created_at }));
   }
   if (thing === "noun") {
-    const { data } = await supabase.from("my_words").select("id, word, body, place, created_at").eq("owner_user_id", userId).order("word");
-    return (data ?? []).map((w) => ({ kind: "mine", id: w.id, word: w.word, body: w.body, place: w.place || undefined, time: fmt(w.created_at), createdAt: w.created_at }));
+    // Cards. "My Card" is always first; it's made the first time you open Cards.
+    const read = () => supabase.from("my_words").select("id, word, body, place, created_at").eq("owner_user_id", userId).order("word");
+    let { data } = await read();
+    if (data && !data.some((w) => w.word.toLowerCase() === MY_CARD.toLowerCase())) {
+      await supabase.from("my_words").insert({ owner_user_id: userId, word: MY_CARD, body: "", visibility: "private" });
+      ({ data } = await read());
+    }
+    const first = (w: { word: string }) => (w.word.toLowerCase() === MY_CARD.toLowerCase() ? 0 : 1);
+    return [...(data ?? [])].sort((a, b) => first(a) - first(b)).map((w) => ({ kind: "mine", id: w.id, word: w.word, body: w.body, place: w.place || undefined, time: fmt(w.created_at), createdAt: w.created_at }));
   }
   return [];
 }

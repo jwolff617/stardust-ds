@@ -145,6 +145,14 @@ export async function createWord(d: WordDraft): Promise<Made> {
   }
 }
 
+// Deletes one of your cards for good.
+export async function deleteCard(id: string) {
+  const { supabase, user } = await signedIn();
+  const { error } = await supabase.from("my_words").delete().eq("id", id).eq("owner_user_id", user.id);
+  if (error) throw new Error(error.message);
+  await supabase.from("noun_visits").delete().eq("user_id", user.id).eq("kind", "mine").eq("ref_id", id);
+}
+
 // Saves the open word's word, body, and tags.
 export async function saveWord(kind: string, id: string, w: { word: string; body: string; place: string; people: string; visibility: string }) {
   const { supabase, user } = await signedIn();

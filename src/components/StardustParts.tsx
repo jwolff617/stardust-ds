@@ -14,7 +14,7 @@ export type ListWord = { id: string; word: string; kind: string; refId: string |
 export function TypePill({ type }: { type: string }) {
   // A list word not made yet has no type until it's created.
   if (type === "new") return null;
-  const label = type === "organization" ? "org" : type === "new-notebook" ? "group" : type === "mine" ? "noun" : type;
+  const label = type === "organization" ? "org" : type === "new-notebook" ? "group" : type === "mine" ? "card" : type;
   return <span className="shrink-0 text-xs text-[var(--muted)]">{label}</span>;
 }
 
@@ -40,6 +40,7 @@ const THING_OF: Record<string, string> = {
 function kindLabel(t: string): { head: string; sub: string } {
   let type = t;
   // Making a word: it's whatever type is picked, same as once it's saved.
+  if (t === "mine" || t === "new:noun") return { head: "CARD", sub: "" };
   if (type.startsWith("new:")) type = type.slice(4);
   if (type === "verb") return { head: "VERB", sub: "" };
   if (type === "noun" || type === "word" || type === "mine") return { head: "NOUN", sub: "" };
@@ -165,7 +166,7 @@ export const PANEL_TITLES: Record<string, string> = {
 // idea, job, resource, or person is a word and a body (plus its details);
 // notes, journal, and group make a notebook that works like one.
 export const WORD_TYPES: { type: WordType; label: string; about: string }[] = [
-  { type: "noun", label: "noun", about: "A word and what it means to you. Private." },
+  { type: "noun", label: "card", about: "One card you write and edit. Private." },
   { type: "org", label: "org", about: "A board: mission, announcements, contact. Public." },
   { type: "idea", label: "idea", about: "A journal anyone can read. Write entries over time." },
   { type: "resource", label: "resource", about: "Something you have or need: a thing, or a job (money is a resource). Public." },
