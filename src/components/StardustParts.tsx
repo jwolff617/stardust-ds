@@ -60,6 +60,41 @@ export function WordKind({ type }: { type: string }) {
   );
 }
 
+// A quiet "..." menu for the open thing: rename, archive, move, delete.
+// Delete always asks first.
+export function ItemMenu({
+  onRename,
+  onArchive,
+  onMove,
+  onDelete,
+}: {
+  onRename?: () => void;
+  onArchive?: () => void;
+  onMove?: (to: "journal" | "notes") => void;
+  onDelete?: () => void;
+}) {
+  const item = "block w-full px-3 py-1.5 text-left text-sm hover:bg-[var(--soft)]";
+  const close = (e: React.MouseEvent) => (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+  return (
+    <details className="relative shrink-0">
+      <summary aria-label="More" title="More" className="cursor-pointer list-none px-1 text-lg leading-none text-[var(--muted)] hover:text-[var(--foreground)] [&::-webkit-details-marker]:hidden">
+        ⋯
+      </summary>
+      <div className="absolute right-0 top-full z-20 mt-1 min-w-40 rounded-lg border border-[var(--line)] bg-[var(--background)] py-1 shadow-md">
+        {onRename && <button type="button" className={item} onClick={(e) => { close(e); onRename(); }}>Rename</button>}
+        {onArchive && <button type="button" className={item} onClick={(e) => { close(e); onArchive(); }}>Archive</button>}
+        {onMove && <button type="button" className={item} onClick={(e) => { close(e); onMove("journal"); }}>Move to Journal</button>}
+        {onMove && <button type="button" className={item} onClick={(e) => { close(e); onMove("notes"); }}>Move to Notes</button>}
+        {onDelete && (
+          <button type="button" className={`${item} text-red-600`} onClick={(e) => { close(e); onDelete(); }}>
+            Delete...
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
+
 // A bordered panel with a header bar, like the sketch.
 export function Panel({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (

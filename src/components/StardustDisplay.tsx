@@ -8,7 +8,7 @@ import { ProfileView } from "./ProfileView";
 import { ProfileFields } from "./ProfileFields";
 import { NewNotebook } from "./NewNotebook";
 import { ReportsQueue } from "./ReportsQueue";
-import { TypePill } from "./StardustParts";
+import { ItemMenu, TypePill } from "./StardustParts";
 import { OfficialQueue, Organizations } from "./Organizations";
 import type { FoundWord, WordFields } from "@/lib/sage-ui";
 import type { MyNoun } from "@/lib/shortcuts";
@@ -97,20 +97,11 @@ export function StardustDisplay({
           {box.items.map((item) => (
             <li key={`${item.kind}-${item.id}`} className="group relative">
               {item.kind === "mine" && (onDeleteCard || onArchiveCard) && (
-                <span className="absolute right-0 top-3 flex items-center gap-3 text-xs text-[var(--muted)]">
-                  {onArchiveCard && (
-                    <button type="button" onClick={() => onArchiveCard(item)} className="underline hover:text-[var(--foreground)]">
-                      Archive
-                    </button>
-                  )}
-                  {onDeleteCard && (
-                    <button type="button" onClick={() => onDeleteCard(item)} aria-label={`Delete ${item.word}`} title="Delete" className="px-1 text-base leading-none hover:text-[var(--foreground)]">
-                      ×
-                    </button>
-                  )}
+                <span className="absolute right-0 top-3">
+                  <ItemMenu onArchive={onArchiveCard && (() => onArchiveCard(item))} onDelete={onDeleteCard && (() => onDeleteCard(item))} />
                 </span>
               )}
-              <button type="button" onClick={() => onOpen(item)} className={`flex w-full flex-col gap-1 py-3 text-left hover:opacity-70 ${item.kind === "mine" ? "pr-24" : ""}`}>
+              <button type="button" onClick={() => onOpen(item)} className={`flex w-full flex-col gap-1 py-3 text-left hover:opacity-70 ${item.kind === "mine" ? "pr-8" : ""}`}>
                 <span className="flex items-baseline gap-2">
                   <span className="font-semibold">{item.word}</span>
                   <TypePill type={item.kind} />

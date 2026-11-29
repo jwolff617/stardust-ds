@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { nameTaken } from "@/lib/name-taken";
 import { cleanDetails, type EntryKind } from "@/lib/profile-entries";
 
 // Create and save, straight from the page. The type picks where a word
@@ -49,6 +50,8 @@ export async function createWord(d: WordDraft): Promise<Made> {
   const { supabase, user } = await signedIn();
   const word = d.word.trim().slice(0, 120);
   if (!word) throw new Error("Give it a word.");
+  const taken = await nameTaken(supabase, user.id, word);
+  if (taken) throw new Error(taken);
 
   switch (d.type) {
     case "noun": {
@@ -145,6 +148,20 @@ export async function createWord(d: WordDraft): Promise<Made> {
   }
 }
 
+// Deletes whatever is open, if it's yours: a card, notebook, org, or profile entry.
+export async function deleteThing(kind: string, id: string) {
+  const { supabase, user } = await signedIn();
+  const fail = (error: { message: string } | null) => {
+    if (error) throw new Error(error.message);
+  };
+  if (kind === "mine") fail((await supabase.from("my_words").delete().eq("id", id).eq("owner_user_id", user.id)).error);
+  else if (kind === "notebook") fail((await supabase.rpc("delete_notebook", { p_id: id })).error);
+  else if (kind === "organization") fail((await supabase.rpc("delete_organization", { p_id: id })).error);
+  else if (["idea", "job", "resource", "person"].includes(kind)) fail((await supabase.from("profile_entries").delete().eq("id", id).eq("owner_user_id", user.id)).error);
+  else throw new Error("That can't be deleted here.");
+  await supabase.from("noun_visits").delete().eq("user_id", user.id).eq("ref_id", id);
+}
+
 // Deletes one of your cards for good.
 export async function deleteCard(id: string) {
   const { supabase, user } = await signedIn();
@@ -222,6 +239,10 @@ export async function moveCard(id: string, to: "journal" | "notes"): Promise<Mad
 // Saves the open word's word, body, and tags.
 export async function saveWord(kind: string, id: string, w: { word: string; body: string; place: string; people: string; visibility: string }) {
   const { supabase, user } = await signedIn();
+  if (["mine", "idea", "job", "resource", "person", "organization"].includes(kind)) {
+    const taken = await nameTaken(supabase, user.id, w.word, id);
+    if (taken) throw new Error(taken);
+  }
   const fail = (error: { message: string } | null) => {
     if (error) throw new Error(error.message);
   };

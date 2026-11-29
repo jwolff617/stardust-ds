@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { DictionaryPopup } from "./DictionaryPopup";
 import type { Belongs, MyDictionary } from "./DictionaryView";
 import { signOut } from "@/app/login/actions";
-import { archiveCard, connectMatch, createWord, deleteCard, moveCard, saveWord as saveWordAction, type WordType } from "@/app/actions/words";
+import { archiveCard, connectMatch, createWord, deleteCard, deleteThing, moveCard, saveWord as saveWordAction, type WordType } from "@/app/actions/words";
 import { OrgPosts } from "./OrgPosts";
 import { visibilityOf } from "@/lib/visibility";
-import { HotkeyBox, MicIcon, PANEL_TITLES, Panel, TypePicker, WordKind } from "./StardustParts";
+import { HotkeyBox, ItemMenu, MicIcon, PANEL_TITLES, Panel, TypePicker, WordKind } from "./StardustParts";
 import { CardGrid, HideButton, NavPanel, NavPanelLoggedOut, SearchPanel, ToolsPanel, type Preview, type Slot } from "./HomeParts";
 import { usePreferences } from "@/lib/use-preferences";
 import { HOTKEY_NUMBERS, type Hotkey } from "@/lib/preferences";
@@ -907,87 +907,67 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
                 Make it mine
               </button>
             )}
-            {box.mode === "word" && canSave && !renaming && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRenaming(true);
-                  requestAnimationFrame(() => document.getElementById("word")?.focus());
-                }}
-                className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]"
-              >
-                Rename
-              </button>
-            )}
-
-            {box.mode === "word" && canSave && ref?.kind === "mine" && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!ref || !window.confirm(`Delete the card "${word}"? This can't be undone.`)) return;
+            {isLoggedIn && ((box.mode === "word" && canSave) || box.mode === "view") && (
+              <ItemMenu
+                onRename={
+                  box.mode === "word" && !renaming
+                    ? () => {
+                        setRenaming(true);
+                        requestAnimationFrame(() => document.getElementById("word")?.focus());
+                      }
+                    : undefined
+                }
+                onArchive={
+                  box.mode === "word" && ref?.kind === "mine"
+                    ? async () => {
+                        try {
+                          flushSave();
+                          await archiveCard(ref.id, true);
+                          dropFromList(ref.id);
+                          loadNouns();
+                          clearStep();
+                          setReply(`Archived "${word}". Find it in Settings.`);
+                        } catch (e) {
+                          setReply((e as Error).message);
+                        }
+                      }
+                    : undefined
+                }
+                onMove={
+                  box.mode === "word" && ref?.kind === "mine"
+                    ? async (to) => {
+                        if (!window.confirm(`Move "${word}" into your ${to} as one ${to === "notes" ? "note" : "entry"}? The card goes away.`)) return;
+                        try {
+                          flushSave();
+                          await new Promise((r) => setTimeout(r, 300));
+                          await moveCard(ref.id, to);
+                          dropFromList(ref.id);
+                          loadNouns();
+                          clearStep();
+                          setReply(`Moved into your ${to}.`);
+                        } catch (err) {
+                          setReply((err as Error).message);
+                        }
+                      }
+                    : undefined
+                }
+                onDelete={async () => {
+                  const target = box.mode === "view" ? { kind: "notebook", id: box.dictionary.id, name: box.dictionary.name } : ref ? { kind: ref.kind, id: ref.id, name: word } : null;
+                  if (!target) return;
+                  if (!window.confirm(`Delete "${target.name}" and everything in it? This can't be undone.`)) return;
                   try {
                     setDirty(false);
-                    await deleteCard(ref.id);
-                    dropFromList(ref.id);
+                    await deleteThing(target.kind, target.id);
+                    dropFromList(target.id);
                     loadNouns();
+                    loadDictionaries().catch(() => {});
                     clearStep();
-                    setReply("Card deleted.");
+                    setReply(`Deleted "${target.name}".`);
                   } catch (e) {
                     setReply((e as Error).message);
                   }
                 }}
-                className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]"
-              >
-                Delete
-              </button>
-            )}
-            {box.mode === "word" && canSave && ref?.kind === "mine" && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!ref) return;
-                  try {
-                    flushSave();
-                    await archiveCard(ref.id, true);
-                    dropFromList(ref.id);
-                    loadNouns();
-                    clearStep();
-                    setReply(`Archived "${word}". Find it in Settings.`);
-                  } catch (e) {
-                    setReply((e as Error).message);
-                  }
-                }}
-                className="shrink-0 text-xs text-[var(--muted)] underline hover:text-[var(--foreground)]"
-              >
-                Archive
-              </button>
-            )}
-            {box.mode === "word" && canSave && ref?.kind === "mine" && (
-              <select
-                value=""
-                aria-label="Move this card"
-                onChange={async (e) => {
-                  const to = e.target.value as "journal" | "notes";
-                  if (!ref || !to) return;
-                  if (!window.confirm(`Move "${word}" into your ${to} as one ${to === "notes" ? "note" : "entry"}? The card goes away.`)) return;
-                  try {
-                    flushSave();
-                    await new Promise((r) => setTimeout(r, 300));
-                    await moveCard(ref.id, to);
-                    dropFromList(ref.id);
-                    loadNouns();
-                    clearStep();
-                    setReply(`Moved into your ${to}.`);
-                  } catch (err) {
-                    setReply((err as Error).message);
-                  }
-                }}
-                className="shrink-0 bg-transparent text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
-              >
-                <option value="">Move to...</option>
-                <option value="journal">Journal</option>
-                <option value="notes">Notes</option>
-              </select>
+              />
             )}
 
             {openType && <WordKind type={openType} />}

@@ -78,6 +78,13 @@ export function NavPanel({
     .sort((a, b) => b.lastOpened!.localeCompare(a.lastOpened!))
     .slice(0, 9);
 
+  // The tiny type next to a My List name: journal, notes, card, group...
+  const typeOf = (s: Slot) => {
+    const thing = s.id ? nouns.find((x) => x.id === s.id)?.thing : undefined;
+    const t = thing ?? (s.kind === "mine" ? "noun" : s.kind === "organization" ? "org" : s.kind);
+    return t === "noun" ? "card" : t ?? "";
+  };
+
   async function commit(n: string) {
     const text = draft.trim();
     setEditing(null);
@@ -127,6 +134,7 @@ export function NavPanel({
                     <>
                       <button type="button" onClick={() => onOpenSlot(n)} className={ROW} title={s.id ? s.meaning : `${s.meaning}: not linked yet. Open it once and it links.`}>
                         <span className={`truncate ${s.id ? "" : "italic text-[var(--muted)]"}`}>{s.meaning}</span>
+                        {typeOf(s) && <span className="ml-auto shrink-0 pl-1 text-[10px] text-[var(--muted)]">{typeOf(s)}</span>}
                       </button>
                       <button type="button" onClick={() => onSetSlot(n, null)} aria-label={`Clear ${n}`} className="px-0.5 text-xs text-[var(--muted)] opacity-0 hover:text-[var(--foreground)] group-hover:opacity-100 focus:opacity-100">
                         ×
