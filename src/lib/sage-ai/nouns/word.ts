@@ -1,3 +1,4 @@
+import { nameTaken } from "@/lib/name-taken";
 import type { NounDef, VerbResult } from "../engine";
 
 // Word: a noun of the user's own, a word and what it means to them (0050).
@@ -18,6 +19,8 @@ export const wordNoun: NounDef = {
         { name: "people", type: "text", max: 300 },
       ],
       run: async ({ ctx, values }) => {
+        const taken = await nameTaken(ctx.supabase, ctx.userId, values.word as string);
+        if (taken) return fail(taken);
         const { data, error } = await ctx.supabase
           .from("my_words")
           .insert({ owner_user_id: ctx.userId, word: values.word, body: values.body ?? "", place: values.place ?? "", people: values.people ?? "" })
@@ -38,6 +41,10 @@ export const wordNoun: NounDef = {
       run: async ({ ctx, target, values }) => {
         const update = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
         if (Object.keys(update).length === 0) return fail("Nothing to change.");
+        if (typeof update.word === "string") {
+          const taken = await nameTaken(ctx.supabase, ctx.userId, update.word, target ?? undefined);
+          if (taken) return fail(taken);
+        }
         const { data, error } = await ctx.supabase.from("my_words").update(update).eq("id", target!).eq("owner_user_id", ctx.userId).select(COLUMNS).maybeSingle();
         if (error) return fail(error.message);
         return data ? { ok: true, message: "Saved.", data } : fail("That's not one of your words.");

@@ -1,5 +1,6 @@
 "use server";
 
+import { mustBeFree } from "@/lib/name-taken";
 import { createClient } from "@/lib/supabase/server";
 import { cleanDetails, ENTRY_COLUMNS, toEntry, type EntryKind, type ProfileEntry, type Side } from "@/lib/profile-entries";
 
@@ -51,6 +52,7 @@ export async function saveEntry(id: string | null, input: EntryInput) {
     details: cleanDetails(input.kind, input.details),
   };
   if (!row.word) throw new Error("Give it a word: a short title.");
+  await mustBeFree(supabase, user.id, row.word, id ?? undefined);
   if (id) {
     fail((await supabase.from("profile_entries").update(row).eq("id", id).eq("owner_user_id", user.id)).error);
   } else {

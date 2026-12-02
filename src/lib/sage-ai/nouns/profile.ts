@@ -1,4 +1,5 @@
 import { cleanDetails, detailsLine, ENTRY_COLUMNS, ENTRY_KINDS, RELATIONSHIPS, toEntry, type EntryKind } from "@/lib/profile-entries";
+import { nameTaken } from "@/lib/name-taken";
 import type { Field, NounDef, VerbResult } from "../engine";
 
 // Profile entries: what a spark offers or seeks (a person, an idea, a job, a
@@ -53,6 +54,8 @@ export const profileEntryNoun: NounDef = {
         const kind = values.kind as EntryKind;
         const details = cleanDetails(kind, values);
         if (kind === "person" && !details.relationship) return fail("A person entry needs relationship: romance, friendship, or business.");
+        const taken = await nameTaken(ctx.supabase, ctx.userId, values.word as string);
+        if (taken) return fail(taken);
         const { data, error } = await ctx.supabase
           .from("profile_entries")
           .insert({
@@ -85,6 +88,10 @@ export const profileEntryNoun: NounDef = {
           update.details = cleanDetails(old.kind as EntryKind, { ...(old.details ?? {}), ...values });
         }
         if (Object.keys(update).length === 0) return fail("Nothing to change.");
+        if (typeof update.word === "string") {
+          const taken = await nameTaken(ctx.supabase, ctx.userId, update.word, target ?? undefined);
+          if (taken) return fail(taken);
+        }
         const { error } = await ctx.supabase.from("profile_entries").update(update).eq("id", target!);
         if (error) return fail(error.message);
         return { ok: true, message: "Saved." };
@@ -250,6 +257,8 @@ export const organizationNoun: NounDef = {
     Add: {
       params: [{ name: "name", type: "text", required: true, max: 80 }, ...ORG_FIELDS],
       run: async ({ ctx, values }) => {
+        const taken = await nameTaken(ctx.supabase, ctx.userId, values.name as string);
+        if (taken) return fail(taken);
         const { data, error } = await ctx.supabase.rpc("create_organization", {
           p_name: values.name,
           p_kind: values.kind ?? "other",
@@ -268,6 +277,10 @@ export const organizationNoun: NounDef = {
       run: async ({ ctx, target, values }) => {
         const org = await findMyOrg(ctx.supabase, ctx.userId, target!);
         if (!org) return fail("That's not one of your organizations.");
+        if (values.name) {
+          const taken = await nameTaken(ctx.supabase, ctx.userId, values.name as string, org.id);
+          if (taken) return fail(taken);
+        }
         const { error } = await ctx.supabase.rpc("save_organization", {
           p_id: org.id,
           p_name: values.name ?? org.name,

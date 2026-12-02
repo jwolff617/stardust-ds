@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { mustBeFree } from "@/lib/name-taken";
 import { createClient } from "@/lib/supabase/server";
 
 // Organizations: anyone can make one and write right away. Official comes
@@ -40,13 +41,15 @@ export async function myOrganizations(): Promise<Organization[]> {
 type Fields = { name: string; kind: string; website: string; about: string };
 
 export async function createOrganization(f: Fields) {
-  const { supabase } = await signedIn();
+  const { supabase, user } = await signedIn();
+  await mustBeFree(supabase, user.id, f.name);
   fail((await supabase.rpc("create_organization", { p_name: f.name, p_kind: f.kind, p_website: f.website, p_about: f.about })).error);
   revalidatePath("/");
 }
 
 export async function saveOrganization(id: string, f: Fields) {
-  const { supabase } = await signedIn();
+  const { supabase, user } = await signedIn();
+  await mustBeFree(supabase, user.id, f.name, id);
   fail((await supabase.rpc("save_organization", { p_id: id, p_name: f.name, p_kind: f.kind, p_website: f.website, p_about: f.about })).error);
   revalidatePath("/");
 }
