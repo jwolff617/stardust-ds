@@ -15,10 +15,20 @@ export async function GET(request: Request) {
   const none = Response.json({ error: "That word isn't there anymore." }, { status: 404 });
 
   if (kind === "notebook") {
-    const { data } = await supabase.from("dictionaries").select("id, name, address, scope, display_kind").eq("id", id).maybeSingle();
+    const { data } = await supabase.from("dictionaries").select("id, name, address, scope, display_kind, description").eq("id", id).maybeSingle();
     if (!data) return none;
     const idea = data.address.startsWith("idea-");
+    // A preview for the card grid: its newest notes or entries, newest first.
+    const rows =
+      data.display_kind === "notes_list"
+        ? (await supabase.from("notes").select("body").eq("dictionary_id", id).is("archived_at", null).is("done_at", null).order("created_at", { ascending: false }).limit(5)).data
+        : (await supabase.from("journal_entries").select("body").eq("dictionary_id", id).order("created_at", { ascending: false }).limit(3)).data;
+    const body = [data.description ?? "", ...(rows ?? []).map((r) => r.body as string)]
+      .map((b) => b.trim())
+      .filter(Boolean)
+      .join("\n\n");
     return Response.json({
+      body,
       kind: idea ? "idea" : data.scope === "group" ? "group" : data.display_kind === "notes_list" ? "notes" : "journal",
       id,
       word: data.name,

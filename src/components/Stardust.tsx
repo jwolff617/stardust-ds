@@ -110,6 +110,16 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
   const [popup, setPopup] = useState<"closed" | "open" | "minimized">("closed");
   const [nouns, setNouns] = useState<MyNoun[]>([]);
+  // Each card linked to the thing it names. A slot that holds only a name, or
+  // points at something that's gone, links to the one thing on My List with
+  // that name, so its card shows what's in it.
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const linkedCards: (Slot | null)[] = cards.map((c) => {
+    if (!c?.meaning) return c;
+    if (c.kind && c.id && (nouns.length === 0 || nouns.some((n) => n.id === c.id) || !nouns.some((n) => sameName(n.word, c.meaning)))) return c;
+    const match = nouns.find((n) => sameName(n.word, c.meaning));
+    return match ? { ...c, kind: match.kind, id: match.id } : c;
+  });
 
   const [input, setInput] = useState("");
   const [reply, setReply] = useState("");
@@ -192,7 +202,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
   }
 
   // Card previews: each listed noun's opening lines.
-  const previewKeys = cards
+  const previewKeys = linkedCards
     .filter((c): c is Slot => Boolean(c?.kind && c?.id))
     .map((c) => `${c.kind}:${c.id}`)
     .join(",");
@@ -650,7 +660,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
   }
 
   function openCard(i: number) {
-    const c = cards[i];
+    const c = linkedCards[i];
     activeCard.current = i;
     if (c?.kind && c.id) {
       openWord(c.kind, c.id).then((ok) => {
@@ -861,7 +871,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
         <section className="flex min-w-0 flex-col gap-3">
           {!editorOpen ? (
             <CardGrid
-              cards={cards}
+              cards={linkedCards}
               count={cardCount}
               previews={previews}
               onCount={(n) => {
