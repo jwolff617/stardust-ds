@@ -833,7 +833,9 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
             </button>
           )}
         </nav>
-        <h1 className="text-center text-lg font-semibold tracking-wide">Stardust</h1>
+        <h1 className="text-center text-lg font-semibold tracking-wide">
+          <span aria-hidden className="mr-1.5 text-xs text-[var(--muted)]">✦</span>Stardust
+        </h1>
         <div className="flex items-center justify-end gap-4 text-sm">
           {isLoggedIn && userName && <span className="hidden truncate text-[var(--muted)] sm:inline">{userName}</span>}
           {isLoggedIn ? (
@@ -964,7 +966,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
                 onDelete={async () => {
                   const target = box.mode === "view" ? { kind: "notebook", id: box.dictionary.id, name: box.dictionary.name } : ref ? { kind: ref.kind, id: ref.id, name: word } : null;
                   if (!target) return;
-                  if (!window.confirm(`Delete "${target.name}" and everything in it? This can't be undone.`)) return;
+                  if (!window.confirm(`Send "${target.name}" and everything in it into the black hole? It can't come back.`)) return;
                   try {
                     setDirty(false);
                     await deleteThing(target.kind, target.id);
@@ -972,7 +974,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
                     loadNouns();
                     loadDictionaries().catch(() => {});
                     clearStep();
-                    setReply(`Deleted "${target.name}".`);
+                    setReply(`"${target.name}" went into the black hole.`);
                   } catch (e) {
                     setReply((e as Error).message);
                   }
@@ -1053,7 +1055,7 @@ export function Stardust({ isLoggedIn, userName }: { isLoggedIn: boolean; userNa
               onStarNoun={starNoun}
               onOpenGroup={(id) => openWord("notebook", id)}
               onDeleteCard={async (item) => {
-                if (!window.confirm(`Delete the card "${item.word}"? This can't be undone.`)) return;
+                if (!window.confirm(`Send the card "${item.word}" into the black hole? It can't come back.`)) return;
                 try {
                   await deleteCard(item.id);
                   dropFromList(item.id);

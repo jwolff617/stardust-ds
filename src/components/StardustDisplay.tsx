@@ -116,7 +116,7 @@ export function StardustDisplay({
               </button>
               {onConnect && item.shared && ["person", "idea", "resource"].includes(item.kind) && (
                 <button type="button" onClick={() => onConnect(item.id)} className="mb-3 rounded-full border border-[var(--line)] px-3 py-0.5 text-xs hover:border-[var(--foreground)]">
-                  Connect: start a journal together
+                  Rendezvous: start a journal together
                 </button>
               )}
             </li>

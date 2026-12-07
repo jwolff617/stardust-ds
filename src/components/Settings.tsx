@@ -168,7 +168,7 @@ function ArchivedCards() {
                 aria-label={`Delete ${c.word}`}
                 className="px-1 text-base leading-none opacity-70 hover:opacity-100"
                 onClick={async () => {
-                  if (!window.confirm(`Delete the card "${c.word}"? This can't be undone.`)) return;
+                  if (!window.confirm(`Send the card "${c.word}" into the black hole? It can't come back.`)) return;
                   try {
                     await deleteCard(c.id);
                     drop(c.id);

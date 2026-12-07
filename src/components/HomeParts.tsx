@@ -35,14 +35,14 @@ export function NavPanelLoggedOut() {
   return (
     <div className={SIDE}>
       <div className={HEAD}>
-        <span className="text-[var(--foreground)] underline">My List</span>
+        <span className="text-[var(--foreground)] underline">Orbit</span>
       </div>
       <ol className="flex flex-col px-1.5 pb-2">
         {HOTKEY_NUMBERS.map((n, i) => (
           <li key={n} className="flex items-center gap-1">
             <span className="w-3 shrink-0 text-right text-xs text-[var(--muted)]">{n}</span>
             <span className={`${ROW} hover:bg-transparent ${i === 0 ? "text-[var(--muted)]" : "text-[var(--muted)] opacity-50"}`}>
-              {i === 0 ? "Log in to keep your list." : "·"}
+              {i === 0 ? "Log in to start your orbit." : "·"}
             </span>
           </li>
         ))}
@@ -101,7 +101,7 @@ export function NavPanel({
         <span className="flex gap-2">
           {(["list", "recent"] as const).map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={tab === t ? "text-[var(--foreground)] underline" : "hover:text-[var(--foreground)]"}>
-              {t === "list" ? "My List" : "Recent"}
+              {t === "list" ? "Orbit" : "Recent"}
             </button>
           ))}
         </span>
