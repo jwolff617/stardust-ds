@@ -1,0 +1,262 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { RINGS, RING_LABELS, type Entry } from "@/lib/entries";
+
+// Your entries as stars in a spiral galaxy.
+//   Two arms: journals (you) and notes (other), opposite each other.
+//   Along each arm, center out: the five rings, Stardust to Home.
+//   Height and brightness: time. Soon to archive sits low, big and bright;
+//   a life entry floats high and faint.
+// Drag to turn, scroll to zoom, arrows work too. Click a star to open it.
+
+const STAR = { journal: [246, 197, 107], note: [127, 179, 255] } as const;
+const TURNS = 1.6; // radians of arm per ring
+const HORIZON_H = 24 * 365 * 10; // a decade, in hours
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+// 0 = archives now, 1 = never.
+function timeScale(e: Entry): number {
+  if (!e.expiresAt) return 1;
+  const h = Math.max(0, (new Date(e.expiresAt).getTime() - Date.now()) / 3_600_000);
+  return Math.min(0.95, Math.log1p(h) / Math.log1p(HORIZON_H));
+}
+
+type Star = { e: Entry; x: number; y: number; z: number; t: number };
+
+function place(e: Entry): Star {
+  const ring = RINGS.indexOf(e.ring);
+  const j = hash(e.id);
+  const theta = (ring + 0.15 + j * 0.7) * TURNS;
+  const r = 24 + 34 * theta;
+  const arm = e.kind === "journal" ? 0 : Math.PI;
+  const spread = (hash(e.id + "s") - 0.5) * 18;
+  const t = timeScale(e);
+  return {
+    e,
+    x: Math.cos(theta + arm) * r + spread,
+    y: Math.sin(theta + arm) * r + spread,
+    z: t * 160 - 20,
+    t,
+  };
+}
+
+export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entry) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef({ yaw: 0.6, pitch: 1.0, zoom: 1 });
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const hit = useRef<{ s: Star; sx: number; sy: number; r: number }[]>([]);
+  const [hover, setHover] = useState<{ e: Entry; x: number; y: number } | null>(null);
+  const stars = useRef<Star[]>([]);
+  const dust = useRef<{ x: number; y: number; z: number }[]>([]);
+  const draw = useRef<() => void>(() => {});
+
+  // Background dust, made once on the client.
+  useEffect(() => {
+    for (let i = 0; i < 260; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 20 + Math.random() * 330;
+      dust.current.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: (Math.random() - 0.5) * 360 });
+    }
+  }, []);
+  useEffect(() => {
+    stars.current = entries.filter((e) => !e.archived).map(place);
+  }, [entries]);
+  const live = entries.filter((e) => !e.archived).length;
+
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+
+    const project = (x: number, y: number, z: number, w: number, h: number) => {
+      const { yaw, pitch, zoom } = view.current;
+      const x1 = x * Math.cos(yaw) - y * Math.sin(yaw);
+      const y1 = x * Math.sin(yaw) + y * Math.cos(yaw);
+      const y2 = y1 * Math.cos(pitch) - z * Math.sin(pitch);
+      const depth = y1 * Math.sin(pitch) + z * Math.cos(pitch);
+      const f = 700 / (700 + depth * -1 + 300);
+      const s = f * zoom * Math.min(w, h) / 520;
+      return { sx: w / 2 + x1 * s, sy: h / 2 + y2 * s, s, depth };
+    };
+
+    draw.current = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (c.width !== w * dpr) {
+        c.width = w * dpr;
+        c.height = h * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#05060a";
+      ctx.fillRect(0, 0, w, h);
+
+      for (const d of dust.current) {
+        const p = project(d.x, d.y, d.z, w, h);
+        ctx.fillStyle = `rgba(255,255,255,${0.15 + 0.2 * p.s})`;
+        ctx.fillRect(p.sx, p.sy, 1, 1);
+      }
+
+      // The two arms, faint, with ring names along them.
+      for (const arm of [0, Math.PI]) {
+        ctx.beginPath();
+        for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
+          const r = 24 + 34 * th;
+          const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, 0, w, h);
+          if (th === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.strokeStyle = arm === 0 ? "rgba(246,197,107,0.18)" : "rgba(127,179,255,0.18)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.font = "10px sans-serif";
+      ctx.textAlign = "center";
+      RINGS.forEach((ring, i) => {
+        const th = (i + 0.5) * TURNS;
+        const r = 24 + 34 * th;
+        for (const arm of [0, Math.PI]) {
+          const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, -8, w, h);
+          ctx.fillStyle = "rgba(255,255,255,0.28)";
+          ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 14);
+        }
+      });
+
+      // The center: Stardust.
+      const core = project(0, 0, 0, w, h);
+      const g = ctx.createRadialGradient(core.sx, core.sy, 0, core.sx, core.sy, 40 * core.s);
+      g.addColorStop(0, "rgba(255,255,255,0.9)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(core.sx, core.sy, 40 * core.s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stars, far first.
+      const drawn = stars.current
+        .map((s) => ({ s, p: project(s.x, s.y, s.z, w, h) }))
+        .sort((a, b) => a.p.depth - b.p.depth);
+      hit.current = [];
+      for (const { s, p } of drawn) {
+        const [r, gg, b] = STAR[s.e.kind];
+        const bright = 1 - 0.72 * s.t;
+        const size = (2.5 + 6 * (1 - s.t)) * Math.max(0.5, p.s);
+        const glow = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, size * 3);
+        glow.addColorStop(0, `rgba(${r},${gg},${b},${0.55 * bright})`);
+        glow.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, size * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(${r},${gg},${b},${bright})`;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, size, 0, Math.PI * 2);
+        ctx.fill();
+        // Soon to go: the title shows.
+        if (s.t < 0.45 || stars.current.length <= 12) {
+          ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.55 * bright})`;
+          ctx.font = `${s.t < 0.45 ? "600 " : ""}11px sans-serif`;
+          ctx.fillText(s.e.title.slice(0, 28), p.sx, p.sy - size - 6);
+        }
+        hit.current.push({ s, sx: p.sx, sy: p.sy, r: Math.max(8, size * 1.6) });
+      }
+    };
+
+    let spin = 0;
+    const tick = () => {
+      if (!drag.current) view.current.yaw += 0.0007;
+      draw.current();
+      spin = requestAnimationFrame(tick);
+    };
+    spin = requestAnimationFrame(tick);
+    const onKey = (e: KeyboardEvent) => {
+      const v = view.current;
+      if (e.key === "ArrowLeft") v.yaw -= 0.1;
+      if (e.key === "ArrowRight") v.yaw += 0.1;
+      if (e.key === "ArrowUp") v.pitch = Math.max(0, v.pitch - 0.08);
+      if (e.key === "ArrowDown") v.pitch = Math.min(1.5, v.pitch + 0.08);
+      if (e.key === "+" || e.key === "=") v.zoom = Math.min(4, v.zoom * 1.1);
+      if (e.key === "-") v.zoom = Math.max(0.4, v.zoom / 1.1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(spin);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  const at = (x: number, y: number) => {
+    const found = [...hit.current].reverse().find((h) => (h.sx - x) ** 2 + (h.sy - y) ** 2 <= h.r ** 2);
+    return found?.s.e ?? null;
+  };
+  const local = (ev: React.PointerEvent | React.WheelEvent) => {
+    const b = canvas.current!.getBoundingClientRect();
+    return { x: ev.clientX - b.left, y: ev.clientY - b.top };
+  };
+
+  return (
+    <div className="relative h-[70vh] min-h-[420px] w-full overflow-hidden rounded-xl">
+      <canvas
+        ref={canvas}
+        className="h-full w-full cursor-grab touch-none active:cursor-grabbing"
+        aria-label="Your entries as stars in a spiral galaxy"
+        onPointerDown={(ev) => {
+          ev.currentTarget.setPointerCapture(ev.pointerId);
+          drag.current = { x: ev.clientX, y: ev.clientY, moved: false };
+        }}
+        onPointerMove={(ev) => {
+          const d = drag.current;
+          if (d) {
+            const dx = ev.clientX - d.x;
+            const dy = ev.clientY - d.y;
+            if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+            view.current.yaw += dx * 0.006;
+            view.current.pitch = Math.min(1.5, Math.max(0, view.current.pitch + dy * 0.006));
+            d.x = ev.clientX;
+            d.y = ev.clientY;
+            setHover(null);
+          } else {
+            const { x, y } = local(ev);
+            const e = at(x, y);
+            setHover(e ? { e, x, y } : null);
+          }
+        }}
+        onPointerUp={(ev) => {
+          const d = drag.current;
+          drag.current = null;
+          if (d && !d.moved) {
+            const { x, y } = local(ev);
+            const e = at(x, y);
+            if (e) onOpen(e);
+          }
+        }}
+        onWheel={(ev) => {
+          const v = view.current;
+          v.zoom = Math.min(4, Math.max(0.4, v.zoom * (ev.deltaY < 0 ? 1.08 : 1 / 1.08)));
+        }}
+      />
+      {hover && (
+        <div className="pointer-events-none absolute max-w-[16rem] rounded-md bg-black/80 px-3 py-2 text-xs text-white" style={{ left: hover.x + 14, top: hover.y + 10 }}>
+          <span className="font-semibold">{hover.e.title}</span>
+          <span className="block opacity-70">{hover.e.body.slice(0, 120)}</span>
+        </div>
+      )}
+      <div className="pointer-events-none absolute bottom-3 left-4 flex gap-4 text-[11px] text-white/70">
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(246,197,107)" }} /> Journal · you</span>
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(127,179,255)" }} /> Note · other</span>
+        <span>Bright and low: soon to let go · Faint and high: lasting</span>
+      </div>
+      <p className="pointer-events-none absolute right-4 top-3 text-[11px] text-white/50">Drag to turn · scroll to zoom</p>
+      {live === 0 && (
+        <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-sm text-white/60">Write something and it becomes a star.</p>
+      )}
+    </div>
+  );
+}

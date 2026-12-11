@@ -9,7 +9,7 @@ export default async function LoginPage({
 
   return (
     <main className="mx-auto flex max-w-sm flex-col gap-8 px-6 py-16">
-      <h1 className="text-xl font-semibold">Stardust DS</h1>
+      <h1 className="text-xl font-semibold">✦ Stardust ✦</h1>
 
       {error && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">

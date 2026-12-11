@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
-// Lets a phone add Stardust DS to its home screen like an app.
+// Lets a phone add Stardust to its home screen like an app.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Stardust DS",
+    name: "Stardust",
     short_name: "Stardust",
-    description: "Build your own universe from dictionaries.",
+    description: "Journal privately, note publicly, find your people.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

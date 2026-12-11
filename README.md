@@ -1,66 +1,25 @@
-# Stardust DS
+# Stardust
 
-Stardust DS is a dictionary system for sparks. Every person, business, nonprofit, and government is a spark, and everything a spark does here is a word from a dictionary. Sage AI, the assistant built on Claude, acts only through the words of the dictionaries you have on.
+Stardust is the center of the spiral: cosmic interconnectedness. It does three things.
 
-Stardust DS starts in one city: Seattle.
+1. **Journal** (private, only you). This is "you".
+2. **Note** (public, anyone). This is "other". You and other: love.
+3. **Find people** by reading notes, then Connect.
 
-**The focus: peaceful living.** Stardust DS is for the heaven level of life: quieting your mind and making connections in your community. Night DS lets you embrace your spark and clear your mind. The boards (Marketplace, Job Match, Manifesto Match, Idea Index) help you find and help the people around you. A new dictionary earns its place if it does one of those two things.
+Every entry stands alone: a title, a body, a **ring**, and a **time frame**. Nothing is grouped. To add to something, open it (or tell Sage "add to my Dog note").
 
-## The pieces
+- **Rings** (center out): Stardust, Family & friends, Community & hobbies, Work & school, Home & basic needs.
+- **Time frames:** day, week, month, year, decade, life. When time is up the entry archives itself: out of mind, still in Search mine, restorable. Journals start at a week, notes at a month.
+- **Connect:** tap Connect on someone's page. When both have, it's a match and each sees the other's **reveal** line (private, matches only). Everyone can see your **reach me** line. No messaging inside Stardust.
+- **Report:** any public note. Three reports hide it.
 
-**Sparks.** Anyone who acts in Stardust DS: a person, a business, a nonprofit, or a government.
+**Home:** four cards (New journal, New note, Find people, Search mine), then Cosmos and Connections.
 
-**Dictionaries.** A dictionary is a named set of terms and their definitions. Two are always on for everyone:
+**Cosmos:** your entries as stars in a spiral galaxy. Two arms: journals (gold, you) and notes (blue, other). Along each arm, the five rings center out. Height and brightness are time: soon to archive sits low and bright, lasting entries float high and faint. Drag to turn, scroll to zoom, click a star to open it.
 
-- **Core**: the small shared vocabulary every spark can read end to end.
-- **Stardust**: the language of love and human connection (feeling, body, spirit, soul). Sage AI always speaks it. The canonical definitions live in the book, `books/stardust-dictionary/STARDUST_Dictionary_First_Edition.md`.
+**Sage AI** is always at the bottom: type or tap the mic and talk ("journal that I'm tired of...", "note: ...", "add to Dog...", "find people who write about chess", "show my cosmos"). Sage reads people through the Stardust Dictionary (the book's words, synced into the database). Tools are in `src/lib/sage/tools.ts`, instructions in `src/lib/sage/prompt.ts`.
 
-**Core vocabulary.**
-
-- Verbs: Add, Remove, Edit, Delete, Archive, Restore, Find, Filter, Share, Connect, Match, Message, Email, Call, Vote, Buy, Sell, Trade, Give, Report, Block, Save, Renew
-- Both: Label, View
-- Nouns: Spark, Person, Business, Nonprofit, Government, Dictionary, Term, Definition, Private Profile, Public Profile, Place, City, Neighborhood, Email Address, Phone Number, Hours, Price, Note, Account, Time Frame, Connection, Post, Reply, Kind, Steward
-- The Core Toolbox (0029): the nouns and verbs every dictionary is written from, like Entry, Date, Money, Status, Done, Total, Assign, and Remind. See `dictionaries/Core_Toolbox.md`.
-
-**Classes.** Every dictionary has one class, which sets who sees it by default:
-
-- **Shared** (public): one copy everyone reads. Core, Stardust.
-- **Personal** (private): a template each spark gets their own copy of. Night DS, Accounts DS, Worthy DS, the profiles. The Public Profile is personal but public.
-- **Group** (members only): a template anyone can copy into a group, like a Facebook page or a Slack channel. The owner adds members by email, and everything in the group is visible to every member. After School DS.
-
-**Labels.** Short words on a dictionary (idea, match, seattle) that power dictionary search. Owners label their own dictionaries.
-
-**Views.** Every dictionary has a Term View (its words and definitions). Personal and group dictionaries also have a Display View built for what they hold.
-
-**Profiles, not boards (0048, 2026-11-22).** Matching is Sage searching profile entries: person (romance, friendship, business), idea, job, resource, each offered or sought, in `profile_entries`. Romance keeps 18+, ages both ways, pause, block; public entries can be reported (three hide one). Worthy is a definition now; Bet Stories is one public journal; Marketplace, Job Match, Idea Index, Manifesto Match, Accounts, Worthy, and Core are cut (hidden; old listings and manifestos moved into entries; delete the rest on or after 2026-12-22). Night Notes is Notes; Public Profile is Profile; Private Profile lives in Settings. Organizations: business, government, nonprofit, or other, with a body and the four fields.
-
-**One page (2026-11-22).** No menu. The page is STARDUST and your name, then WORD: ____, then the rectangle (a word's body, search results, or a dictionary's view), then Place, People, Time, Visibility, then Sage AI with a mic. Login/Logout and Dictionary (a popup of the Stardust Dictionary) sit top right. Signed out, the rectangle shows the spark, and search finds public words only. Everything else is asking Sage: New, View, Search, Match, Edit. "open Worthy" puts Worthy in the rectangle; "settings" opens light or dark and hotkeys 1 to 9 ("4. new entry ..." writes to whatever 4 means). Sage drives the page with two tools in `src/lib/sage-ai/page-tools.ts`: search (the `stardust_search` function, 0046) and show. The page is `src/components/Stardust.tsx`.
-
-**Sage AI: verbs and nouns.** Sage AI's tools are the Core verbs themselves (Add, Edit, Find, Archive, Restore, Delete, Share, Label, Remove), plus Act for a verb a dictionary adds, like Night DS's Done or After School's Regenerate. Each dictionary registers its nouns in `src/lib/sage-ai/nouns/`: the noun's fields, which verbs work on it, and what each verb does. The engine (`src/lib/sage-ai/engine.ts`) checks every field, picks the right dictionary copy, and tells Sage AI exactly what to fix when something's wrong. Sage AI only sees the nouns of dictionaries you have on. A new dictionary registers its nouns and Sage AI can use them, with no new tools. Nouns today: Dictionary, Term, Profile Field, Note, Lesson, Theme, Activity, Account Entry, Worthy Entry, Bet Story, Notepad Note, Contact, Birthday, Listing, Job Post, Idea, Application.
-
-**Profile dictionaries.** Every spark gets two, locked on:
-
-- **Private Profile**: registration and payment info, seen only by you. Card numbers are rejected; payment runs through a processor.
-- **Public Profile**: contact info, neighborhood, city, and who you are. You choose which fields are public. Other sparks can find it in search.
-
-## The DS list
-
-A DS is a personal dictionary. Only its template shows up in search. Adding it creates your own private copy, named for you ("Sage's Notes").
-
-| DS | Status | What it does |
-|---|---|---|
-| **Night DS** | Built | Notes that live in the now. Each note has a time frame (day, week, month, year, decade, life) and archives itself when its time is up, so you keep letting go and starting fresh. One label per note (goal, lesson, memory, idea, person, or place). Filter by time frame and label. Mark notes Done to keep a Done archive of what you finished. |
-| **Accounts DS** | Built | A bank account for your whole life. Nine accounts in three groups: Matrix (Savings, Home, Avatar), Life (Friends, Community, Hobbies), Imagination (Ideas, Reflections, Memories). Each account keeps dated entries with an optional quantity (a number or a word) and a note, and shows how many entries it has. |
-| **Worthy DS** | Built | Urban Wolf Studio's betting system: save half of every win. Log deposits, wins, savings, and balance snapshots. See savings owed and saved, savings and balance as a share of deposits, and loss, over a day, week, month, year, decade, or life. Keep Bet Stories with the Worthy principles as labels. |
-| **After School DS** | Built | A group dictionary for an after-school program. Make a group for your site and add staff by email. Lessons: a Monday-to-Friday template on top, copied into each new week, with five weeks shown at a time and a regenerate button that recopies the template into them. Calendar: weeks by month, each with a theme and five activities. |
-| **Notepad** | Built | Plain notes that stay until you delete them, in a 3x3 grid with as many pages as it takes. The first box is always a new note; edit any note where it sits. Night DS is for letting go; Notepad is for keeping. |
-| **Address Book** | Built | The people you know: name, phone, email, address, notes. |
-| **Birthdays** | Built | Name, month, day, and the year if you know it. Who's next is on top, with how many days away and how old they turn. |
-| **Marketplace** | Built | The first board on Posts, the shared piece every board uses. Kinds: For Sale, Free, Wanted, Trade, Housing, each with its own fields (condition, pickup, rent, move-in). Up to 4 photos, shrunk on the phone first. Newest first, no ads, no boosts. Private messages with a Your Turn count; closing a post sends one kind note to everyone who wrote. Posts expire (14 to 30 days) and renew with a tap. Report (with a reason), Block both ways, Save, a scam note under risky messages, and a fair-housing wording check. Stewards review hidden posts. See `dictionaries/Marketplace_DS.md`. |
-| **Job Match** | Built | Jobs, gigs, people looking for work, and free training, on Posts. Every job and gig says what it pays. Fair chance and No experience filters. Apply with a short message from any phone, with a starter to fill in. Jobs promise when they'll answer, and Mark filled sends everyone who applied a kind note. Looking posts show "Matches you" on jobs that share a label. Fair-hiring wording check. See `dictionaries/Job_Match_DS.md`. |
-| **Idea Index** | Built | Ideas on Posts: Idea, Building, and Need, each with its own fields (the problem, a first small step, who you're looking for). Spark to say you love it (no downvotes, no leaderboard), sort by newest or most sparked, open comments with one level of replies, and I'm In to say you'd help build it and what you'd bring. Report any comment; three hide it until a steward looks. Port of `../idea-index/`. See `dictionaries/Idea_Index_DS.md`. |
-| **Manifesto Match** | Built | Write who you are in your own words: pick 5 to 12 words (Presence, Honest, Roots, Play...) and say what each means to you. Match with people by the words you share, most shared first. Friends and Business Partners are open; Dating is built (age, who you are, who you hope to meet, ages, fits both ways) and opens when Sage says. 18+ for the whole board, and you see others only while yours is up. Say hello starting from a shared word. Pause any time. Port of `../manifesto-match/`. See `dictionaries/Manifesto_Match_DS.md`. |
-| Universal Transcript DS | Outline | Reads your Night DS Done notes and builds a transcript of your strengths. See `dictionaries/Universal_Transcript_DS.md`. |
+**Code map:** logic in `src/lib/entries.ts` (used by the API routes and Sage), screens in `src/components/` (`Stardust.tsx` shell, `Views.tsx` panels, `Cosmos.tsx` galaxy). Schema: migration `0063_simple_stardust.sql` (table `entries`, `connections`, `reveals`, `entry_reports`; `profiles.reach_me`). Everything before 0063 is history; the old app is in git before the 0063 commit.
 
 ## Run it
 
@@ -71,7 +30,7 @@ npm run dev
 
 Needs `.env.local` with `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `ANTHROPIC_API_KEY`. Checks before a commit: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
 
-The app is Next.js 16 (read `node_modules/next/dist/docs/` before changing Next code, per `AGENTS.md`) on Supabase. A daily Vercel Cron hits `/api/keepalive`, which keeps the free Supabase project awake and archives expired Night DS notes. Notes also archive themselves whenever they are read.
+The app is Next.js 16 (read `node_modules/next/dist/docs/` before changing Next code, per `AGENTS.md`) on Supabase. A daily Vercel Cron hits `/api/keepalive`, which keeps the free Supabase project awake and archives expired entries. Entries also archive themselves whenever they are read.
 
 **Basic apps.** Notepad, Address Book, and Birthdays share one pattern. Each is one entry in `src/lib/basics.ts` (its table, fields, order, and summary line), and that entry drives its API (`/api/basics`), its Display View (`BasicsView`), and its Sage AI noun. A new basic app (Checklist, Recipes) is a migration plus one entry there.
 
