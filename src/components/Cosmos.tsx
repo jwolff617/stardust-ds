@@ -8,7 +8,7 @@ import { RINGS, RING_LABELS, type Entry } from "@/lib/entries";
 //   Along each arm, center out: the five rings, Stardust to Home.
 //   Height and brightness: time. Soon to archive sits low, big and bright;
 //   a life entry floats high and faint.
-// Drag to turn, scroll to zoom, arrows work too. Click a star to open it.
+// Drag to turn, scroll, pinch or +/− to zoom, arrows work too. Click a star to open it.
 
 const STAR = { journal: [246, 197, 107], note: [127, 179, 255] } as const;
 const TURNS = 1.6; // radians of arm per ring
@@ -26,6 +26,19 @@ function timeScale(e: Entry): number {
   const h = Math.max(0, (new Date(e.expiresAt).getTime() - Date.now()) / 3_600_000);
   return Math.min(0.95, Math.log1p(h) / Math.log1p(HORIZON_H));
 }
+
+// Map labels stop at about 24 characters, on a whole word, with "…".
+// One very long word is cut mid-word. Hover shows the full title.
+function shortTitle(t: string, max = 24): string {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1);
+  const space = cut.lastIndexOf(" ");
+  return (space > max * 0.5 ? cut.slice(0, space) : t.slice(0, max)).trimEnd() + "…";
+}
+
+const zoomBy = (v: { zoom: number }, k: number) => {
+  v.zoom = Math.min(6, Math.max(0.3, v.zoom * k));
+};
 
 type Star = { e: Entry; x: number; y: number; z: number; t: number };
 
@@ -50,6 +63,8 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ yaw: 0.6, pitch: 1.0, zoom: 1 });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef(0);
   const hit = useRef<{ s: Star; sx: number; sy: number; r: number }[]>([]);
   const [hover, setHover] = useState<{ e: Entry; x: number; y: number } | null>(null);
   const stars = useRef<Star[]>([]);
@@ -163,7 +178,7 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
         if (s.t < 0.45 || stars.current.length <= 12) {
           ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.55 * bright})`;
           ctx.font = `${s.t < 0.45 ? "600 " : ""}11px sans-serif`;
-          ctx.fillText(s.e.title.slice(0, 28), p.sx, p.sy - size - 6);
+          ctx.fillText(shortTitle(s.e.title), p.sx, p.sy - size - 6);
         }
         hit.current.push({ s, sx: p.sx, sy: p.sy, r: Math.max(8, size * 1.6) });
       }
@@ -182,11 +197,18 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
       if (e.key === "ArrowRight") v.yaw += 0.1;
       if (e.key === "ArrowUp") v.pitch = Math.max(0, v.pitch - 0.08);
       if (e.key === "ArrowDown") v.pitch = Math.min(1.5, v.pitch + 0.08);
-      if (e.key === "+" || e.key === "=") v.zoom = Math.min(4, v.zoom * 1.1);
-      if (e.key === "-") v.zoom = Math.max(0.4, v.zoom / 1.1);
+      if (e.key === "+" || e.key === "=") zoomBy(v, 1.15);
+      if (e.key === "-") zoomBy(v, 1 / 1.15);
     };
     window.addEventListener("keydown", onKey);
+    // Scroll or pinch over the galaxy zooms it, and the page stays put.
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      zoomBy(view.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)));
+    };
+    c.addEventListener("wheel", onWheel, { passive: false });
     return () => {
+      c.removeEventListener("wheel", onWheel);
       cancelAnimationFrame(spin);
       window.removeEventListener("keydown", onKey);
     };
@@ -196,7 +218,7 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
     const found = [...hit.current].reverse().find((h) => (h.sx - x) ** 2 + (h.sy - y) ** 2 <= h.r ** 2);
     return found?.s.e ?? null;
   };
-  const local = (ev: React.PointerEvent | React.WheelEvent) => {
+  const local = (ev: React.PointerEvent) => {
     const b = canvas.current!.getBoundingClientRect();
     return { x: ev.clientX - b.left, y: ev.clientY - b.top };
   };
@@ -209,10 +231,21 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
         aria-label="Your entries as stars in a spiral galaxy"
         onPointerDown={(ev) => {
           ev.currentTarget.setPointerCapture(ev.pointerId);
-          drag.current = { x: ev.clientX, y: ev.clientY, moved: false };
+          fingers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+          drag.current = { x: ev.clientX, y: ev.clientY, moved: fingers.current.size > 1 };
         }}
         onPointerMove={(ev) => {
           const d = drag.current;
+          // Two fingers: pinch to zoom.
+          if (fingers.current.has(ev.pointerId)) fingers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+          if (fingers.current.size === 2) {
+            const [a, b] = [...fingers.current.values()];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (pinch.current) zoomBy(view.current, dist / pinch.current);
+            pinch.current = dist;
+            if (d) d.moved = true;
+            return;
+          }
           if (d) {
             const dx = ev.clientX - d.x;
             const dy = ev.clientY - d.y;
@@ -228,7 +261,15 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
             setHover(e ? { e, x, y } : null);
           }
         }}
+        onPointerCancel={(ev) => {
+          fingers.current.delete(ev.pointerId);
+          pinch.current = 0;
+          drag.current = null;
+        }}
         onPointerUp={(ev) => {
+          fingers.current.delete(ev.pointerId);
+          pinch.current = 0;
+          if (fingers.current.size > 0) return;
           const d = drag.current;
           drag.current = null;
           if (d && !d.moved) {
@@ -236,10 +277,6 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
             const e = at(x, y);
             if (e) onOpen(e);
           }
-        }}
-        onWheel={(ev) => {
-          const v = view.current;
-          v.zoom = Math.min(4, Math.max(0.4, v.zoom * (ev.deltaY < 0 ? 1.08 : 1 / 1.08)));
         }}
       />
       {hover && (
@@ -253,7 +290,12 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(127,179,255)" }} /> Note · other</span>
         <span>Bright and low: soon to let go · Faint and high: lasting</span>
       </div>
-      <p className="pointer-events-none absolute right-4 top-3 text-[11px] text-white/50">Drag to turn · scroll to zoom</p>
+      <p className="pointer-events-none absolute left-4 top-3 text-[11px] text-white/50">Drag to turn · scroll or pinch to zoom</p>
+      <div className="absolute right-3 top-3 flex flex-col overflow-hidden rounded-lg border border-white/20 bg-black/50 text-white">
+        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(view.current, 1.3)} className="h-9 w-9 text-lg hover:bg-white/10">+</button>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(view.current, 1 / 1.3)} className="h-9 w-9 border-t border-white/20 text-lg hover:bg-white/10">−</button>
+        <button type="button" aria-label="Reset view" onClick={() => Object.assign(view.current, { yaw: 0.6, pitch: 1.0, zoom: 1 })} className="h-9 w-9 border-t border-white/20 text-xs hover:bg-white/10">⟲</button>
+      </div>
       {live === 0 && (
         <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-sm text-white/60">Write something and it becomes a star.</p>
       )}
