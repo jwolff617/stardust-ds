@@ -8,7 +8,7 @@ import type { CardType, When } from "@/lib/cards";
 import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
 import { KIND_COLOR, api } from "./shared";
-import { useSettings } from "@/lib/settings";
+import { useSettings, type CosmosView } from "@/lib/settings";
 import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go, type StartFilters } from "./Views";
 
 type View =
@@ -73,6 +73,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const [reloadKey, setReloadKey] = useState(0);
   const [asked, setAsked] = useState(0);
   const [mine, setMine] = useState<Entry[]>([]);
+  const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
+  const [cosmosView, setCosmosView] = useState<CosmosView | null>(null);
   const conversation = useRef<string | null>(null);
   const recog = useRef<SpeechLike | null>(null);
   const heard = useRef("");
@@ -105,6 +107,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   useEffect(() => {
     if (!isLoggedIn || !showCosmos) return;
     api<Entry[]>("/api/entries?archived=open").then(setMine).catch(() => {});
+    api<{ from: string; to: string }[]>("/api/links").then(setLinks).catch(() => {});
   }, [isLoggedIn, showCosmos, reloadKey]);
 
   const openCard = (key: string) => {
@@ -304,6 +307,9 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               entries={mine}
               onOpen={go.open}
               labels={settings.labels}
+              links={links}
+              view={cosmosView ?? settings.cosmosView}
+              onView={setCosmosView}
               onToggleLabels={() => setSettings({ labels: !settings.labels })}
               actions={
                 <div className="flex flex-wrap justify-center gap-1.5 text-[11px]">
