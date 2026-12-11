@@ -53,7 +53,7 @@ function speech(): (new () => SpeechLike) | undefined {
 const CARDS: { key: string; title: string; line: string; color?: string }[] = [
   { key: "journal", title: "New journal", line: "Private. Only you.", color: KIND_COLOR.journal },
   { key: "note", title: "New note", line: "Public. For anyone.", color: KIND_COLOR.note },
-  { key: "mine", title: "Search mine", line: "Your journal and notes." },
+  { key: "mine", title: "Search mine", line: "Your cards, and ones shared with you." },
   { key: "people", title: "Find people", line: "Read what others write." },
 ];
 
@@ -312,18 +312,25 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               onView={setCosmosView}
               onToggleLabels={() => setSettings({ labels: !settings.labels })}
               actions={
-                <div className="flex flex-wrap justify-center gap-1.5 text-[11px]">
+                <div className="flex max-w-full gap-1.5 overflow-x-auto text-[11px] [scrollbar-width:none] sm:flex-wrap sm:justify-center">
                   {CARDS.map((c) => (
                     <button
                       key={c.key}
                       type="button"
                       onClick={() => openCard(c.key)}
-                      className="rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
+                      className="shrink-0 rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
                       style={c.color ? { borderColor: c.color } : undefined}
                     >
                       {c.title}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setView({ v: "connections" })}
+                    className="shrink-0 rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
+                  >
+                    Connections{asked > 0 && <span className="ml-1 rounded-full bg-white px-1.5 text-black">{asked}</span>}
+                  </button>
                 </div>
               }
             />

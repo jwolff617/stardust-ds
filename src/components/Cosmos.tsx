@@ -190,7 +190,8 @@ export function Cosmos({
           RINGS.forEach((ring, i) => {
             const th = (i + 0.5) * TURNS;
             const r = 24 + 34 * th;
-            for (const arm of g.arms) {
+            // Names along one arm; more would crowd the middle.
+            for (const arm of g.arms.length > 2 ? g.arms.slice(0, 1) : g.arms) {
               const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, -8, w, h);
               ctx.fillStyle = "rgba(255,255,255,0.28)";
               ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 14);
@@ -427,7 +428,7 @@ export function Cosmos({
       )}
       <div className="pointer-events-none absolute inset-x-4 bottom-3 flex flex-col gap-2">
       {actions && <div className="pointer-events-auto flex justify-center">{actions}</div>}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/70">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-white/70 sm:gap-x-4 sm:text-[11px]">
         {mode === "resources" ? (
           <>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(140,220,160)" }} /> Have arm</span>
@@ -441,14 +442,14 @@ export function Cosmos({
             {mode === "people" && <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-white" /> Person</span>}
           </>
         )}
-        <span>{VIEW_HINT[mode]}</span>
+        <span className="hidden sm:inline">{VIEW_HINT[mode]}</span>
         {lay.note && <span className="text-white/55">{lay.note}</span>}
-        <span className="text-white/45">Drag to turn · scroll or pinch to zoom</span>
+        <span className="hidden text-white/45 sm:inline">Drag to turn · scroll or pinch to zoom</span>
       </div>
       </div>
-      <div className="absolute inset-x-14 top-3 flex flex-col items-center gap-1.5 text-[11px]">
+      <div className="absolute left-2 right-14 top-3 flex flex-col items-center gap-1.5 text-[11px] sm:inset-x-14">
         {onView && (
-          <div role="tablist" aria-label="Cosmos view" className="flex flex-wrap justify-center gap-1 rounded-full border border-white/15 bg-black/50 p-0.5">
+          <div role="tablist" aria-label="Cosmos view" className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-white/15 bg-black/50 p-0.5 [scrollbar-width:none]">
             {COSMOS_VIEWS.map((v) => (
               <button
                 key={v}
@@ -456,14 +457,27 @@ export function Cosmos({
                 role="tab"
                 aria-selected={mode === v}
                 onClick={() => onView(v)}
-                className={`rounded-full px-3 py-1 ${mode === v ? "bg-white text-black" : "text-white/70 hover:text-white"}`}
+                className={`shrink-0 rounded-full px-2.5 py-1 sm:px-3 ${mode === v ? "bg-white text-black" : "text-white/70 hover:text-white"}`}
               >
                 {COSMOS_VIEW_LABELS[v]}
               </button>
             ))}
           </div>
         )}
-        <div className="flex flex-wrap justify-center gap-1.5">
+        <select
+          aria-label="Ring"
+          value={focus ?? ""}
+          onChange={(e) => setFocus((e.target.value || null) as Ring | null)}
+          className="rounded-full border border-white/20 bg-black/60 px-3 py-1 text-white/80 sm:hidden"
+        >
+          <option value="">All rings</option>
+          {RINGS.map((r) => (
+            <option key={r} value={r}>
+              {RING_LABELS[r]}
+            </option>
+          ))}
+        </select>
+        <div className="hidden flex-wrap justify-center gap-1.5 sm:flex">
           {focus ? (
             <button type="button" onClick={() => setFocus(null)} className="rounded-full border border-white/30 bg-black/50 px-3 py-1 text-white hover:bg-white/10">
               × All rings ({RING_LABELS[focus]})
