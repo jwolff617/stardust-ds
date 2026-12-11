@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FRAME, RINGS, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring, type Scored } from "@/lib/entries";
+import { DEFAULT_FRAME, KINDS, RINGS, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring, type Scored } from "@/lib/entries";
 import type { TimeFrame } from "@/lib/time-frames";
 import { CARD_TYPES, TYPE_HINTS, TYPE_LABELS, WHENS, WHEN_LABELS, type CardType, type When } from "@/lib/cards";
 import { LinkLists, MentionTextarea } from "./Mentions";
 import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
 import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
-import { Dot, EntryRow, FramePills, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
+import { Dot, EntryRow, FramePills, KIND_CHOICE, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
+import { SharedPanel } from "./SharedPanel";
 
 export type Go = {
   home: () => void;
@@ -161,10 +162,15 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
         enabled
         value={body}
         onChange={setBody}
-        placeholder={kind === "journal" ? "What's on your mind? Type @ to mention someone or somewhere." : "What do you want to share?"}
+        placeholder={kind === "journal" ? "What's on your mind? Type @ to mention someone or somewhere." : kind === "shared" ? "What's this for? The people you invite will see it." : "What do you want to share?"}
         className="mt-4 min-h-[12rem] w-full flex-1 resize-y bg-transparent text-base leading-relaxed outline-none placeholder:text-[var(--muted)]"
       />
       <div className="mt-4 flex flex-col gap-3 border-t border-[var(--line)] pt-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="w-12 text-[11px] uppercase tracking-wider text-[var(--muted)]">Who</span>
+          <Pills options={type === "person" ? KINDS.filter((k) => k !== "note") : KINDS} labels={KIND_CHOICE} value={kind} onChange={setKind} label="Who sees it" />
+          {type === "person" && <span className="text-xs text-[var(--muted)]">A person card is never public.</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="w-12 text-[11px] uppercase tracking-wider text-[var(--muted)]">Ring</span>
           <RingPills value={ring} onChange={setRing} />
@@ -176,6 +182,8 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
         </div>
       </div>
       {saved && <LinkLists entry={saved} onOpen={go.open} version={saved.updatedAt} />}
+      {saved && saved.kind === "shared" && kind === "shared" && <SharedPanel entry={saved} flash={flash} />}
+      {kind === "shared" && (!saved || saved.kind !== "shared") && <p className="mt-3 text-xs text-[var(--muted)]">Save, then invite people you&apos;ve matched with. They can read it and reply.</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <button
@@ -187,11 +195,6 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
         >
           {busy ? "Saving..." : saved && !dirty ? "Saved" : "Save"}
         </button>
-        {type !== "person" && (
-          <button type="button" onClick={() => setKind(kind === "journal" ? "note" : "journal")} className="rounded-full border border-[var(--line)] px-4 py-2 text-[var(--muted)] hover:text-[var(--foreground)]">
-            Make it {kind === "journal" ? "a public note" : "a private journal"}
-          </button>
-        )}
         {saved && (
           <>
             <button type="button" onClick={() => setArchived(!saved.archived)} className="rounded-full border border-[var(--line)] px-4 py-2 text-[var(--muted)] hover:text-[var(--foreground)]">
@@ -248,7 +251,31 @@ export function CardFacts({ e }: { e: Entry }) {
 
 // ---- Read someone's public note ----
 
-export function Reader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
+export function Reader(props: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
+  return props.entry.kind === "shared" ? <SharedReader {...props} /> : <NoteReader {...props} />;
+}
+
+// ---- A card a match shared with you ----
+
+function SharedReader({ entry, go, flash }: { entry: Entry; go: Go; flash: (t: string) => void }) {
+  return (
+    <Panel accent={KIND_COLOR.shared} onClose={go.home} title={<span className="flex items-center gap-2"><Dot kind="shared" /> {entry.type === "thought" ? "Shared" : `${TYPE_LABELS[entry.type]} · shared`}</span>}>
+      <h3 className="text-2xl font-semibold">{entry.title}</h3>
+      <p className="mt-1 text-sm text-[var(--muted)]">
+        by{" "}
+        <button type="button" onClick={() => entry.author && go.person(entry.author.id)} className="underline underline-offset-2 hover:text-[var(--foreground)]">
+          {entry.author?.name}
+        </button>{" "}
+        · {RING_LABELS[entry.ring]} · {timeLeft(entry)}
+      </p>
+      <CardFacts e={entry} />
+      <div className="mt-5 whitespace-pre-wrap leading-relaxed">{entry.body}</div>
+      <SharedPanel entry={entry} flash={flash} onLeft={go.home} />
+    </Panel>
+  );
+}
+
+function NoteReader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("");
   async function report() {
@@ -520,7 +547,7 @@ export function ConnectionsView({ go, onCount }: { go: Go; onCount: (n: number) 
     api<Connections>("/api/connections").then((r) => {
       setC(r);
       onCount(r.asked.length);
-    }).catch(() => setC({ asked: [], matched: [], sent: [] }));
+    }).catch(() => setC({ asked: [], matched: [], sent: [], shared: [] }));
   }, [onCount]);
   return (
     <Panel onClose={go.home} title="Connections">
@@ -531,6 +558,9 @@ export function ConnectionsView({ go, onCount }: { go: Go; onCount: (n: number) 
           <Section title="Want to connect with you" empty="No one right now.">{c.asked.map((p) => <LinkRow key={p.id} {...p} go={go} extra="Open to connect back" />)}</Section>
           <Section title="Matched" empty="No matches yet.">{c.matched.map((p) => <LinkRow key={p.id} {...p} go={go} extra={p.reveal || "No reveal line yet"} />)}</Section>
           <Section title="Waiting on them" empty="Nothing waiting.">{c.sent.map((p) => <LinkRow key={p.id} {...p} go={go} />)}</Section>
+          <Section title="Shared with you" empty="No shared cards yet. When a match invites you to one, it shows here.">
+            {(c.shared ?? []).map((e) => <EntryRow key={e.id} e={e} onOpen={() => go.open(e)} />)}
+          </Section>
         </>
       )}
     </Panel>

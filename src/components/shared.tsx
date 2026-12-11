@@ -4,10 +4,11 @@ import type { Entry, Kind, Ring } from "@/lib/entries";
 import { RING_LABELS, RINGS } from "@/lib/entries";
 import { TIME_FRAMES, TIME_FRAME_LABELS, type TimeFrame } from "@/lib/time-frames";
 
-// Two colors: journal (you, private) and note (other, public).
-export const KIND_COLOR: Record<Kind, string> = { journal: "#b7791f", note: "#2b6cb0" };
-export const KIND_LABEL: Record<Kind, string> = { journal: "Journal", note: "Note" };
-export const KIND_WHO: Record<Kind, string> = { journal: "Private · only you", note: "Public · anyone" };
+// Three colors: journal (you, private), shared (us), note (other, public).
+export const KIND_COLOR: Record<Kind, string> = { journal: "#b7791f", shared: "#7c5cc4", note: "#2b6cb0" };
+export const KIND_LABEL: Record<Kind, string> = { journal: "Journal", shared: "Shared card", note: "Note" };
+export const KIND_WHO: Record<Kind, string> = { journal: "Private · only you", shared: "Shared · you and who you invite", note: "Public · anyone" };
+export const KIND_CHOICE: Record<Kind, string> = { journal: "Only me", shared: "Shared", note: "Public" };
 
 export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
@@ -118,7 +119,7 @@ export function EntryRow({ e, onOpen, showAuthor, km }: { e: Entry; onOpen: () =
           <span className="block truncate text-sm text-[var(--muted)]">{e.body.split("\n")[0] || " "}</span>
         </span>
         <span className="shrink-0 text-right text-[11px] uppercase tracking-wider text-[var(--muted)]">
-          {showAuthor ? e.author?.name : RING_LABELS[e.ring].split(" ")[0]}
+          {showAuthor || (e.mine === false && e.kind === "shared") ? e.author?.name : RING_LABELS[e.ring].split(" ")[0]}
           <br />
           {km != null ? `${km < 1 ? "<1" : Math.round(km)} km` : e.archived ? "archived" : e.timeFrame}
         </span>

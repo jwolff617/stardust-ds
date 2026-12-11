@@ -7,7 +7,8 @@ import { isCardType, isHaveNeed, parseSearch, type CardType, type HaveNeed, type
 // Both have a title, a body, and a time frame. When the time is up the
 // entry is archived: out of sight, still findable in Search mine.
 
-export type Kind = "journal" | "note";
+export const KINDS = ["journal", "shared", "note"] as const;
+export type Kind = (typeof KINDS)[number];
 export type Entry = {
   id: string;
   kind: Kind;
@@ -44,8 +45,8 @@ export const RING_LABELS: Record<Ring, string> = {
 };
 export const isRing = (r: unknown): r is Ring => typeof r === "string" && (RINGS as readonly string[]).includes(r);
 
-export const isKind = (k: unknown): k is Kind => k === "journal" || k === "note";
-export const DEFAULT_FRAME: Record<Kind, TimeFrame> = { journal: "week", note: "month" };
+export const isKind = (k: unknown): k is Kind => typeof k === "string" && (KINDS as readonly string[]).includes(k);
+export const DEFAULT_FRAME: Record<Kind, TimeFrame> = { journal: "week", shared: "month", note: "month" };
 
 const COLS = "id, kind, ring, type, place_area, place_address, lat, lng, starts_at, ends_at, link, have_need, title, body, time_frame, expires_at, archived_at, created_at, updated_at, owner_user_id, owner:profiles!owner_user_id(id, display_name)";
 
@@ -405,7 +406,7 @@ export async function disconnect(supabase: SupabaseClient, userId: string, perso
 }
 
 export type Link = { id: string; name: string; reveal?: string };
-export type Connections = { asked: Link[]; matched: Link[]; sent: Link[] };
+export type Connections = { asked: Link[]; matched: Link[]; sent: Link[]; shared?: Entry[] };
 
 // Your inbox: who wants to connect, who you've matched, who you're waiting on.
 export async function listConnections(supabase: SupabaseClient, userId: string): Promise<Connections> {
@@ -495,4 +496,75 @@ export async function mentionables(supabase: SupabaseClient, userId: string): Pr
     .order("updated_at", { ascending: false })
     .limit(500);
   return (data ?? []) as { id: string; title: string; type: CardType }[];
+}
+
+// ---- Shared cards: members and replies ----
+
+export type Member = { id: string; name: string };
+export type Reply = { id: string; body: string; createdAt: string; author: Member; mine: boolean };
+export type SharedInfo = { you: string; owner: Member; members: Member[]; replies: Reply[]; canInvite: Member[] };
+
+export async function sharedInfo(supabase: SupabaseClient, userId: string, id: string): Promise<SharedInfo | null> {
+  const e = await getEntry(supabase, userId, id);
+  if (!e || e.kind !== "shared") return null;
+  const [{ data: m }, { data: r }] = await Promise.all([
+    supabase.from("entry_members").select("user_id").eq("entry_id", id),
+    supabase.from("entry_replies").select("id, body, created_at, author").eq("entry_id", id).order("created_at").limit(500),
+  ]);
+  const memberIds = (m ?? []).map((x) => x.user_id as string);
+  // Who the owner could still invite: their matches not already in.
+  let matches: string[] = [];
+  if (e.mine) {
+    const c = await listConnections(supabase, userId);
+    matches = c.matched.map((x) => x.id).filter((x) => !memberIds.includes(x));
+  }
+  const ids = [...new Set([e.author!.id, ...memberIds, ...matches, ...(r ?? []).map((x) => x.author as string)])];
+  const { data: people } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+  const who = (pid: string): Member => ({ id: pid, name: nameOf(people?.find((p) => p.id === pid)?.display_name) });
+  return {
+    you: userId,
+    owner: who(e.author!.id),
+    members: memberIds.map(who),
+    replies: (r ?? []).map((x) => ({ id: x.id, body: x.body, createdAt: x.created_at, author: who(x.author), mine: x.author === userId })),
+    canInvite: matches.map(who),
+  };
+}
+
+export async function addMember(supabase: SupabaseClient, userId: string, id: string, memberId: string): Promise<Result<null>> {
+  const e = await getEntry(supabase, userId, id);
+  if (!e?.mine) return { ok: false, error: "Only the person who made it can invite." };
+  if (e.kind !== "shared") return { ok: false, error: "Make it shared first." };
+  const { error } = await supabase.from("entry_members").insert({ entry_id: id, user_id: memberId });
+  if (error && error.code !== "23505") return { ok: false, error: "You can invite people you've matched with." };
+  return { ok: true, value: null };
+}
+
+// The owner removes someone, or you leave.
+export async function removeMember(supabase: SupabaseClient, userId: string, id: string, memberId: string): Promise<Result<null>> {
+  const { error } = await supabase.from("entry_members").delete().eq("entry_id", id).eq("user_id", memberId);
+  if (error) return { ok: false, error: "Couldn't do that." };
+  return { ok: true, value: null };
+}
+
+export async function addReply(supabase: SupabaseClient, userId: string, id: string, body: string): Promise<Result<null>> {
+  const text = body.trim().slice(0, 5000);
+  if (!text) return { ok: false, error: "Write something first." };
+  const { error } = await supabase.from("entry_replies").insert({ entry_id: id, author: userId, body: text });
+  if (error) return { ok: false, error: "Only the people on this card can reply." };
+  return { ok: true, value: null };
+}
+
+export async function deleteReply(supabase: SupabaseClient, replyId: string): Promise<Result<null>> {
+  const { error, count } = await supabase.from("entry_replies").delete({ count: "exact" }).eq("id", replyId);
+  if (error || !count) return { ok: false, error: "Couldn't remove that." };
+  return { ok: true, value: null };
+}
+
+// Cards others shared with you.
+export async function sharedWithMe(supabase: SupabaseClient, userId: string): Promise<Entry[]> {
+  const { data: m } = await supabase.from("entry_members").select("entry_id").eq("user_id", userId);
+  const ids = (m ?? []).map((x) => x.entry_id as string);
+  if (!ids.length) return [];
+  const { data } = await supabase.from("entries").select(COLS).in("id", ids).eq("kind", "shared").is("archived_at", null).order("updated_at", { ascending: false });
+  return ((data ?? []) as unknown as Row[]).map((r) => toEntry(r, userId));
 }

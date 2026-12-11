@@ -14,7 +14,7 @@ import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, type CosmosView } from "@/lib/setting
 //     events wind out along a calendar spiral, people gather what mentions them.
 // Drag to turn, scroll, pinch or +/− to zoom, arrows work too. Click a star to open it.
 
-const STAR = { journal: [246, 197, 107], note: [127, 179, 255] } as const;
+const STAR = { journal: [246, 197, 107], shared: [180, 150, 240], note: [127, 179, 255] } as const;
 const VIEW_HINT: Record<CosmosView, string> = {
   spiral: "Bright and low: soon to let go · Faint and high: lasting",
   places: "Where on the map · Height: Home at the ground, Stardust in the sky",
@@ -165,7 +165,7 @@ export function Cosmos({
       const g = L.guide;
       if (g.kind === "arms") {
         // Two arms, faint, with ring names along them.
-        [0, Math.PI].forEach((arm, k) => {
+        g.arms.forEach((arm, k) => {
           ctx.beginPath();
           for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
             const r = 24 + 34 * th;
@@ -176,7 +176,7 @@ export function Cosmos({
           ctx.strokeStyle = g.colors[k];
           ctx.lineWidth = 1;
           ctx.stroke();
-          if (labelsOn && g.names[0] !== "Journal · you") {
+          if (labelsOn && !g.legendOnly) {
             const th = RINGS.length * TURNS + 0.15;
             const r = 24 + 34 * th;
             const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, 0, w, h);
@@ -190,7 +190,7 @@ export function Cosmos({
           RINGS.forEach((ring, i) => {
             const th = (i + 0.5) * TURNS;
             const r = 24 + 34 * th;
-            for (const arm of [0, Math.PI]) {
+            for (const arm of g.arms) {
               const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, -8, w, h);
               ctx.fillStyle = "rgba(255,255,255,0.28)";
               ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 14);
@@ -436,6 +436,7 @@ export function Cosmos({
         ) : (
           <>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(246,197,107)" }} /> Journal · you</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(180,150,240)" }} /> Shared · us</span>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(127,179,255)" }} /> Note · other</span>
             {mode === "people" && <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-white" /> Person</span>}
           </>

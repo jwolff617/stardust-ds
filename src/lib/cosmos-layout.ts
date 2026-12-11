@@ -10,12 +10,13 @@ import type { CosmosView } from "./settings";
 export type P3 = { x: number; y: number; z: number };
 export type Star = P3 & { e: Entry; t: number; big?: boolean; label?: string; rgb?: readonly [number, number, number] };
 export type Guide =
-  | { kind: "arms"; names: [string, string]; colors: [string, string]; ringLabels: boolean }
+  | { kind: "arms"; arms: number[]; names: string[]; colors: string[]; ringLabels: boolean; legendOnly?: boolean }
   | { kind: "layers"; radius: number }
   | { kind: "calendar"; path: P3[]; marks: { p: P3; text: string; strong?: boolean }[] };
 export type Layout = { stars: Star[]; guide: Guide; lines: [P3, P3][]; empty: string | null; note: string | null };
 
 export const TURNS = 1.6; // radians of arm per ring
+const KIND_ARM = { journal: 0, shared: (2 * Math.PI) / 3, note: (4 * Math.PI) / 3 } as const;
 const HORIZON_H = 24 * 365 * 10;
 export const LAYER_GAP = 60;
 
@@ -54,8 +55,15 @@ export function layout(view: CosmosView, all: Entry[], focus: Ring | null, links
 
   if (view === "spiral") {
     return {
-      stars: entries.map((e) => armStar(e, focus, e.kind === "journal" ? 0 : Math.PI)),
-      guide: { ...ringArms, names: ["Journal · you", "Note · other"], colors: ["rgba(246,197,107,0.18)", "rgba(127,179,255,0.18)"] },
+      // Three arms: journal (you), shared (us), note (other).
+      stars: entries.map((e) => armStar(e, focus, KIND_ARM[e.kind])),
+      guide: {
+        ...ringArms,
+        arms: [KIND_ARM.journal, KIND_ARM.shared, KIND_ARM.note],
+        names: ["Journal", "Shared", "Note"],
+        colors: ["rgba(246,197,107,0.18)", "rgba(180,150,240,0.18)", "rgba(127,179,255,0.18)"],
+        legendOnly: true,
+      },
       lines: [],
       empty: entries.length ? null : "Write something and it becomes a star.",
       note: null,
@@ -70,7 +78,7 @@ export function layout(view: CosmosView, all: Entry[], focus: Ring | null, links
         label: `${e.haveNeed === "need" ? "Need" : "Have"}: ${e.title}`,
         rgb: e.haveNeed === "need" ? ([240, 150, 120] as const) : ([140, 220, 160] as const),
       })),
-      guide: { ...ringArms, names: ["Have", "Need"], colors: ["rgba(140,220,160,0.22)", "rgba(240,150,120,0.22)"] },
+      guide: { ...ringArms, arms: [0, Math.PI], names: ["Have", "Need"], colors: ["rgba(140,220,160,0.22)", "rgba(240,150,120,0.22)"] },
       lines: [],
       empty: res.length ? null : "No resources yet. Make a card a Resource (something you have or need) and it shows here.",
       note: null,

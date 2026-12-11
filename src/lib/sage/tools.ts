@@ -12,6 +12,11 @@ import {
   isKind,
   searchCards,
   updateEntry,
+  addMember,
+  removeMember,
+  sharedInfo,
+  listConnections,
+  getEntry,
   type Entry,
 } from "../entries";
 
@@ -27,7 +32,7 @@ export type Directive =
 export const encode = (d: Directive) => UI_MARK + JSON.stringify(d) + UI_MARK;
 
 const str = (description: string) => ({ type: "string" as const, description });
-const kind = { type: "string" as const, enum: ["journal", "note"], description: "journal = private, only them. note = public, anyone." };
+const kind = { type: "string" as const, enum: ["journal", "shared", "note"], description: "journal = private, only them. shared = them and the matches they invite. note = public, anyone." };
 const ring = { type: "string" as const, enum: [...RINGS], description: "Where it sits on their spiral: stardust (soul, love, meaning), people (family and friends), play (community and hobbies), work (work and school), home (body and basic needs)." };
 const frame = { type: "string" as const, enum: [...TIME_FRAMES], description: "How long until it archives itself." };
 const type = { type: "string" as const, enum: [...CARD_TYPES], description: "What it is. thought (default, plain writing), person (someone in their life; journal only, never a note), place, event (has a date), org (a group or business), resource (something they have to give or need)." };
@@ -93,6 +98,11 @@ export const TOOLS: Anthropic.Tool[] = [
     name: "find_notes",
     description: "Search everyone's public notes, best match first, to find people, places, events, orgs, and resources others share. 'Anyone have a bike?' is q=bike, types=[resource].",
     input_schema: { type: "object", properties: { q: str("Words to look for"), ...filters } },
+  },
+  {
+    name: "share",
+    description: "Invite a match to one of their shared cards (it becomes shared if it was a journal), or take someone off it. Only people they've matched with can be invited.",
+    input_schema: { type: "object", properties: { title: str("The card's title"), name: str("The person's name"), remove: { type: "boolean" } }, required: ["title", "name"] },
   },
   {
     name: "archive",
@@ -196,6 +206,30 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       const list = await searchCards(supabase, userId, { scope: "public", q, types, rings, when });
       emit({ type: "list", title: `Notes: "${q}"`, scope: "notes", q, types, rings, when });
       return { ok: true, count: list.length, items: list.slice(0, 15).map((e) => ({ ...brief(e, timeZone), body: e.body.slice(0, 300), by: e.mine ? "them (their own note)" : e.author?.name })) };
+    }
+    case "share": {
+      const e = await mine();
+      if (!e) return notFound;
+      const c = await listConnections(supabase, userId);
+      const n = (s("name") ?? "").trim().toLowerCase();
+      const pool = input.remove ? (await sharedInfo(supabase, userId, e.id))?.members ?? [] : c.matched;
+      const hits = pool.filter((p) => p.name.toLowerCase() === n || p.name.toLowerCase().startsWith(n));
+      if (hits.length === 0) return { ok: false, error: input.remove ? "No one by that name is on it." : "No match by that name. Only people they've matched with can be invited.", matches: c.matched.map((p) => p.name) };
+      if (hits.length > 1) return { ok: false, error: "More than one fits. Ask which.", names: hits.map((p) => p.name) };
+      if (input.remove) {
+        const r = await removeMember(supabase, userId, e.id, hits[0].id);
+        if (!r.ok) return { ok: false, error: r.error };
+      } else {
+        if (e.kind !== "shared") {
+          const u = await updateEntry(supabase, userId, e.id, { kind: "shared" }, timeZone);
+          if (!u.ok) return { ok: false, error: u.error };
+        }
+        const r = await addMember(supabase, userId, e.id, hits[0].id);
+        if (!r.ok) return { ok: false, error: r.error };
+      }
+      const fresh = await getEntry(supabase, userId, e.id);
+      if (fresh) emit({ type: "open", entry: fresh });
+      return { ok: true, [input.remove ? "removed" : "invited"]: hits[0].name };
     }
     case "archive": {
       const e = await mine();
