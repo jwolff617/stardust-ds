@@ -44,12 +44,13 @@ function speech(): (new () => SpeechLike) | undefined {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
-// The four cards. Journal (you) and note (other) wear their colors.
+// The four cards. Left column is you (journal, search mine), right is
+// other (note, find people). Journal and note wear their colors.
 const CARDS: { key: string; title: string; line: string; color?: string }[] = [
   { key: "journal", title: "New journal", line: "Private. Only you.", color: KIND_COLOR.journal },
   { key: "note", title: "New note", line: "Public. For anyone.", color: KIND_COLOR.note },
-  { key: "people", title: "Find people", line: "Read what others write." },
   { key: "mine", title: "Search mine", line: "Your journal and notes." },
+  { key: "people", title: "Find people", line: "Read what others write." },
 ];
 
 export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: boolean; userName: string | null }) {
