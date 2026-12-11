@@ -152,7 +152,7 @@ function cardRow(type: CardType, f: CardFields): Record<string, unknown> {
   if (starts && ends && ends < starts) [starts, ends] = [ends, starts];
   return {
     type,
-    place_area: type === "place" ? clip(f.placeArea, 120) : null,
+    place_area: type === "place" || type === "event" ? clip(f.placeArea, 120) : null,
     place_address: type === "place" ? clip(f.placeAddress, 200) : null,
     lat: type === "place" && pin ? lat : null,
     lng: type === "place" && pin ? lng : null,

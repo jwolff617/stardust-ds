@@ -49,7 +49,7 @@ export function cardLine(e: Entry): string {
     case "event": {
       if (!e.startsAt) return "Event";
       const over = new Date(e.endsAt ?? e.startsAt).getTime() < Date.now();
-      return `Event · ${when(e.startsAt)}${over ? " · over" : ""}`;
+      return `Event · ${when(e.startsAt)}${e.placeArea ? ` · ${e.placeArea}` : ""}${over ? " · over" : ""}`;
     }
     case "resource":
       return `Resource · ${e.haveNeed === "need" ? "Needs" : "Has"}`;

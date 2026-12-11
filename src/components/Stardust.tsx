@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
-import type { Entry, Kind } from "@/lib/entries";
+import type { Entry, Kind, Ring } from "@/lib/entries";
+import type { CardType, When } from "@/lib/cards";
 import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
 import { KIND_COLOR, api } from "./shared";
 import { useSettings } from "@/lib/settings";
-import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go } from "./Views";
+import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go, type StartFilters } from "./Views";
 
 type View =
   | { v: "home" }
@@ -16,8 +17,8 @@ type View =
   | { v: "settings" }
   | { v: "edit"; kind: Kind; entry?: Entry; key: number }
   | { v: "read"; entry: Entry }
-  | { v: "mine"; q: string }
-  | { v: "notes"; q: string }
+  | { v: "mine"; q: string; f?: StartFilters }
+  | { v: "notes"; q: string; f?: StartFilters }
   | { v: "person"; id: string }
   | { v: "connections" }
   | { v: "profile" }
@@ -25,7 +26,7 @@ type View =
 
 type Directive =
   | { type: "open"; entry: Entry }
-  | { type: "list"; title: string; scope: "mine" | "notes"; q: string }
+  | { type: "list"; title: string; scope: "mine" | "notes"; q: string; types?: CardType[] | null; rings?: Ring[] | null; when?: When }
   | { type: "person"; id: string }
   | { type: "home" }
   | { type: "cosmos" };
@@ -115,7 +116,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
 
   function applyDirective(d: Directive) {
     if (d.type === "open") go.open(d.entry);
-    else if (d.type === "list") setView({ v: d.scope, q: d.q });
+    else if (d.type === "list") setView({ v: d.scope, q: d.q, f: { types: d.types ?? [], rings: d.rings ?? [], when: d.when ?? "open" }, key: Date.now() } as View);
     else if (d.type === "person") setView({ v: "person", id: d.id });
     else if (d.type === "cosmos") setView({ v: "cosmos" });
     else setView({ v: "home" });
@@ -280,8 +281,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
         )}
         {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={() => setReloadKey((k) => k + 1)} />}
         {view.v === "read" && <Reader entry={view.entry} go={go} loggedIn={isLoggedIn} flash={flash} />}
-        {view.v === "mine" && <MineList go={go} initialQ={view.q} reloadKey={reloadKey} />}
-        {view.v === "notes" && <NotesList go={go} initialQ={view.q} reloadKey={reloadKey} />}
+        {view.v === "mine" && <MineList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
+        {view.v === "notes" && <NotesList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
         {view.v === "person" && <PersonView key={view.id} id={view.id} go={go} loggedIn={isLoggedIn} flash={flash} />}
         {view.v === "connections" && <ConnectionsView go={go} onCount={setAsked} />}
         {view.v === "profile" && <ProfileView go={go} flash={flash} onName={setName} onSettings={() => setView({ v: "settings" })} />}

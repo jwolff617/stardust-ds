@@ -60,7 +60,7 @@ export function payloadOf(type: CardType, f: Fields) {
 export function sameFields(type: CardType, f: Fields, e: Entry): boolean {
   const g = fieldsOf(e);
   if (type === "place") return f.placeArea.trim() === g.placeArea && f.placeAddress.trim() === g.placeAddress && f.lat === g.lat && f.lng === g.lng;
-  if (type === "event") return f.startsAt === g.startsAt && f.endsAt === g.endsAt;
+  if (type === "event") return f.startsAt === g.startsAt && f.endsAt === g.endsAt && f.placeArea.trim() === g.placeArea;
   if (type === "org") return f.link.trim() === g.link || (!f.link.trim() && !g.link);
   if (type === "resource") return f.haveNeed === g.haveNeed && (f.link.trim() === g.link || (!f.link.trim() && !g.link));
   return true;
@@ -85,7 +85,11 @@ export function CardFieldsEditor({ type, kind, f, set }: { type: CardType; kind:
           <span className={small}>Ends (optional)</span>
           <input type="datetime-local" value={f.endsAt} min={f.startsAt || undefined} onChange={(e) => set({ endsAt: e.target.value })} className={box} />
         </label>
-        <p className="text-xs text-[var(--muted)] sm:col-span-2">It won&apos;t archive before it&apos;s over. Mention a place with @ in the writing.</p>
+        <label className="block sm:col-span-2">
+          <span className={small}>Where (optional)</span>
+          <input value={f.placeArea} onChange={(e) => set({ placeArea: e.target.value })} placeholder="Neighborhood, city" maxLength={120} className={box} />
+        </label>
+        <p className="text-xs text-[var(--muted)] sm:col-span-2">It won&apos;t archive before it&apos;s over.</p>
       </div>
     );
   }

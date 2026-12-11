@@ -221,7 +221,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
 export function CardFacts({ e }: { e: Entry }) {
   const rows: [string, React.ReactNode][] = [];
   if (e.type === "event" && e.startsAt) rows.push(["When", e.endsAt ? `${when(e.startsAt)} to ${when(e.endsAt)}` : when(e.startsAt)]);
-  if (e.type === "place" && (e.placeArea || e.placeAddress)) rows.push(["Where", [e.placeArea, e.placeAddress].filter(Boolean).join(" · ")]);
+  if ((e.type === "place" || e.type === "event") && (e.placeArea || e.placeAddress)) rows.push(["Where", [e.placeArea, e.placeAddress].filter(Boolean).join(" · ")]);
   if (e.type === "resource") rows.push(["Resource", e.haveNeed === "need" ? "Needs this" : "Has this to give"]);
   if (e.link)
     rows.push([
@@ -293,6 +293,7 @@ export function Reader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; l
 // ---- Search: one box, optional filters, ranked results ----
 
 type Filters = { types: CardType[]; rings: Ring[]; when: When; near: boolean };
+export type StartFilters = Partial<Filters>;
 const NO_FILTERS: Filters = { types: [], rings: [], when: "open", near: false };
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -310,10 +311,10 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-function SearchPanel({ scope, go, initialQ, reloadKey, title, placeholder, hint }: { scope: "mine" | "public"; go: Go; initialQ: string; reloadKey: number; title: string; placeholder: string; hint?: string }) {
+function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placeholder, hint }: { scope: "mine" | "public"; go: Go; initialQ: string; initial?: StartFilters; reloadKey: number; title: string; placeholder: string; hint?: string }) {
   const [q, setQ] = useState(initialQ);
-  const [f, setF] = useState<Filters>(NO_FILTERS);
-  const [more, setMore] = useState(false);
+  const [f, setF] = useState<Filters>({ ...NO_FILTERS, ...initial });
+  const [more, setMore] = useState(Boolean(initial?.rings?.length || (initial?.when && initial.when !== "open")));
   const [spot, setSpot] = useState<{ lat: number; lng: number } | null>(null);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<Scored[] | null>(null);
@@ -412,16 +413,17 @@ function SearchPanel({ scope, go, initialQ, reloadKey, title, placeholder, hint 
   );
 }
 
-export function MineList({ go, initialQ, reloadKey }: { go: Go; initialQ: string; reloadKey: number }) {
-  return <SearchPanel scope="mine" go={go} initialQ={initialQ} reloadKey={reloadKey} title="Search mine" placeholder="Search your journal and notes" />;
+export function MineList({ go, initialQ, initial, reloadKey }: { go: Go; initialQ: string; initial?: StartFilters; reloadKey: number }) {
+  return <SearchPanel scope="mine" go={go} initialQ={initialQ} initial={initial} reloadKey={reloadKey} title="Search mine" placeholder="Search your journal and notes" />;
 }
 
-export function NotesList({ go, initialQ, reloadKey }: { go: Go; initialQ: string; reloadKey: number }) {
+export function NotesList({ go, initialQ, initial, reloadKey }: { go: Go; initialQ: string; initial?: StartFilters; reloadKey: number }) {
   return (
     <SearchPanel
       scope="public"
       go={go}
       initialQ={initialQ}
+      initial={initial}
       reloadKey={reloadKey}
       title="Find people"
       placeholder="What are people writing about?"
