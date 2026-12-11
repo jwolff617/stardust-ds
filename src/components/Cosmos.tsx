@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RINGS, RING_LABELS, type Entry } from "@/lib/entries";
+import { RINGS, RING_LABELS, type Entry, type Ring } from "@/lib/entries";
 
 // Your entries as stars in a spiral galaxy.
 //   Two arms: journals (you) and notes (other), opposite each other.
@@ -42,10 +42,12 @@ const zoomBy = (v: { zoom: number }, k: number) => {
 
 type Star = { e: Entry; x: number; y: number; z: number; t: number };
 
-function place(e: Entry): Star {
+// Whole galaxy: each ring has its stretch of the arms. Focused on one
+// ring: that ring's stars spread over the whole spiral, and it's the center.
+function place(e: Entry, focus: Ring | null): Star {
   const ring = RINGS.indexOf(e.ring);
   const j = hash(e.id);
-  const theta = (ring + 0.15 + j * 0.7) * TURNS;
+  const theta = focus ? (0.15 + j * (RINGS.length - 0.3)) * TURNS : (ring + 0.15 + j * 0.7) * TURNS;
   const r = 24 + 34 * theta;
   const arm = e.kind === "journal" ? 0 : Math.PI;
   const spread = (hash(e.id + "s") - 0.5) * 18;
@@ -70,6 +72,9 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
   const stars = useRef<Star[]>([]);
   const dust = useRef<{ x: number; y: number; z: number }[]>([]);
   const draw = useRef<() => void>(() => {});
+  const [focus, setFocus] = useState<Ring | null>(null);
+  const focusRef = useRef<Ring | null>(null);
+  const labels = useRef<{ ring: Ring; sx: number; sy: number }[]>([]);
 
   // Background dust, made once on the client.
   useEffect(() => {
@@ -80,9 +85,11 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
     }
   }, []);
   useEffect(() => {
-    stars.current = entries.filter((e) => !e.archived).map(place);
-  }, [entries]);
-  const live = entries.filter((e) => !e.archived).length;
+    focusRef.current = focus;
+    stars.current = entries.filter((e) => !e.archived && (!focus || e.ring === focus)).map((e) => place(e, focus));
+    view.current.zoom = 1;
+  }, [entries, focus]);
+  const live = entries.filter((e) => !e.archived && (!focus || e.ring === focus)).length;
 
   useEffect(() => {
     const c = canvas.current;
@@ -134,13 +141,15 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
       }
       ctx.font = "10px sans-serif";
       ctx.textAlign = "center";
-      RINGS.forEach((ring, i) => {
+      labels.current = [];
+      if (!focusRef.current) RINGS.forEach((ring, i) => {
         const th = (i + 0.5) * TURNS;
         const r = 24 + 34 * th;
         for (const arm of [0, Math.PI]) {
           const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, -8, w, h);
           ctx.fillStyle = "rgba(255,255,255,0.28)";
           ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 14);
+          labels.current.push({ ring, sx: p.sx, sy: p.sy + 10 });
         }
       });
 
@@ -153,6 +162,9 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
       ctx.beginPath();
       ctx.arc(core.sx, core.sy, 40 * core.s, 0, Math.PI * 2);
       ctx.fill();
+      ctx.font = "600 11px sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.fillText((focusRef.current ? RING_LABELS[focusRef.current] : "Stardust").toUpperCase(), core.sx, core.sy + 40 * core.s + 14);
 
       // Stars, far first.
       const drawn = stars.current
@@ -276,6 +288,11 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
             const { x, y } = local(ev);
             const e = at(x, y);
             if (e) onOpen(e);
+            else {
+              // A ring's name: make it the center.
+              const l = labels.current.find((l) => Math.abs(l.sx - x) < 60 && Math.abs(l.sy - y) < 10);
+              if (l) setFocus(l.ring);
+            }
           }
         }}
       />
@@ -289,6 +306,19 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(246,197,107)" }} /> Journal · you</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(127,179,255)" }} /> Note · other</span>
         <span>Bright and low: soon to let go · Faint and high: lasting</span>
+      </div>
+      <div className="absolute inset-x-14 top-9 flex flex-wrap justify-center gap-1.5 text-[11px] sm:top-3">
+        {focus ? (
+          <button type="button" onClick={() => setFocus(null)} className="rounded-full border border-white/30 bg-black/50 px-3 py-1 text-white hover:bg-white/10">
+            × Back to Stardust
+          </button>
+        ) : (
+          RINGS.map((r) => (
+            <button key={r} type="button" onClick={() => setFocus(r)} className="rounded-full border border-white/20 bg-black/40 px-3 py-1 text-white/70 hover:border-white/50 hover:text-white">
+              {RING_LABELS[r]}
+            </button>
+          ))
+        )}
       </div>
       <p className="pointer-events-none absolute left-4 top-3 text-[11px] text-white/50">Drag to turn · scroll or pinch to zoom</p>
       <div className="absolute right-3 top-3 flex flex-col overflow-hidden rounded-lg border border-white/20 bg-black/50 text-white">
