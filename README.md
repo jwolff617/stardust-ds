@@ -1,6 +1,6 @@
 # Stardust Cosmos
 
-Store name: Stardust Cosmos. Subtitle: Private journal, public notes. Home-screen name: Stardust. Domain: stardust.place (stardustds.xyz until then).
+Store name: Stardust Cosmos. Subtitle: Private journal, public notes. Home-screen name: Stardust. Domain plan: stardustcosmos.net ($13.50/yr, chosen 2026-12-11 over .app/.place because school and work filters trust old endings; buy when there is money). stardustds.xyz until then.
 
 Stardust is the center of the spiral: cosmic interconnectedness. It does three things.
 

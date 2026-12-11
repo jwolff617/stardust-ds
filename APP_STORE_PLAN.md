@@ -22,7 +22,7 @@ Rewriting in React Native would be months. Capacitor is weeks.
 2. **Store name.** "Stardust" alone is surely taken. Pick a subtitle name, like "Stardust: Journal & Notes" or "Stardust Cosmos". Check that it's free in both stores, and do a quick trademark search.
 3. **Age rating.** Public notes from strangers, plus dictionary words about sex, mean 17+ on Apple and Mature on Google. That's fine, but it means sign-up states 18+ only. The other choice is a gentler public dictionary.
 4. **Budget.** See costs below.
-5. **Domain.** Buy stardust.place before launch, so the store listing, privacy policy and emails all use it.
+5. **Domain.** Buy stardustcosmos.net ($13.50 a year) before launch, so the store listing, privacy policy and emails all use it. Chosen over .app and .place because school and work filters trust old endings.
 
 ## Phase 1: Make the app store-ready (Claude, 1 to 2 weeks)
 
@@ -45,7 +45,7 @@ Things a real app needs:
 
 ## Phase 2: The native shell (Claude, 1 to 2 weeks)
 
-- Capacitor project for iOS and Android, pointed at stardust.place.
+- Capacitor project for iOS and Android, pointed at stardustcosmos.net.
 - Plugins: native speech-to-text, push notifications (APNs and Firebase), share target, haptics, deep links.
 - App icon (1024×1024) and splash screen: the ✦ on black, or the galaxy.
 - **The Mac problem.** iPhone apps must be built on a Mac with Xcode, and Sage is on Windows. Use a cloud build service, such as Codemagic (free tier) or GitHub Actions with a Mac runner, so no Mac is needed. An iPhone is still needed to test.
@@ -92,7 +92,7 @@ Things a real app needs:
 | Google Play | $25 once |
 | Supabase Pro | $25 a month |
 | Sage AI (Anthropic) | Pennies per conversation on the fast model. Cap it. Budget $20 to $50 a month at first |
-| Domain stardust.place | about $30 to $40 a year (verify) |
+| Domain stardustcosmos.net | $13.50 a year |
 | Email sender, cloud builds, Sentry, Firebase | free tiers |
 | **First year** | **about $550 to $900** |
 

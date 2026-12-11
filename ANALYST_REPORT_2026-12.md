@@ -14,7 +14,7 @@ Stardust 2.0 is a real product with a real difference, and it's cheap to try. As
 | Stardust Notes | Clear, but it sounds like Apple Notes, a free app every iPhone already has. |
 | **Stardust Cosmos** | **Recommended.** The galaxy is what nobody else has, so put it in the name. |
 
-App Store listing: **Stardust Cosmos**, with the subtitle **"Private journal, public notes."** That subtitle puts "journal" and "notes" where people search. On the home screen the icon says Stardust. The domain is stardust.place.
+App Store listing: **Stardust Cosmos**, with the subtitle **"Private journal, public notes."** That subtitle puts "journal" and "notes" where people search. On the home screen the icon says Stardust. The domain will be stardustcosmos.net, bought when there is money.
 
 ## 2. What it is, in one breath
 
