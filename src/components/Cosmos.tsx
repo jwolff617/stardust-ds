@@ -73,8 +73,33 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
   const dust = useRef<{ x: number; y: number; z: number }[]>([]);
   const draw = useRef<() => void>(() => {});
   const [focus, setFocus] = useState<Ring | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
   const focusRef = useRef<Ring | null>(null);
   const labels = useRef<{ ring: Ring; sx: number; sy: number }[]>([]);
+
+  // Full screen: the browser's own full screen where it works, and the
+  // whole window everywhere else (iPhone). Esc or the button comes back.
+  useEffect(() => {
+    const sync = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFull(false);
+    };
+    document.addEventListener("fullscreenchange", sync);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+  function toggleFull() {
+    const next = !full;
+    setFull(next);
+    if (next) box.current?.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
 
   // Background dust, made once on the client.
   useEffect(() => {
@@ -236,7 +261,7 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
   };
 
   return (
-    <div className="relative h-[70vh] min-h-[420px] w-full overflow-hidden rounded-xl">
+    <div ref={box} className={full ? "fixed inset-0 z-50 bg-[#05060a]" : "relative h-[70vh] min-h-[420px] w-full overflow-hidden rounded-xl"}>
       <canvas
         ref={canvas}
         className="h-full w-full cursor-grab touch-none active:cursor-grabbing"
@@ -324,6 +349,9 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
       <div className="absolute right-3 top-3 flex flex-col overflow-hidden rounded-lg border border-white/20 bg-black/50 text-white">
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(view.current, 1.3)} className="h-9 w-9 text-lg hover:bg-white/10">+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoomBy(view.current, 1 / 1.3)} className="h-9 w-9 border-t border-white/20 text-lg hover:bg-white/10">−</button>
+        <button type="button" aria-label={full ? "Exit full screen" : "Full screen"} onClick={toggleFull} className="h-9 w-9 border-t border-white/20 text-sm hover:bg-white/10">
+          {full ? "⤡" : "⤢"}
+        </button>
         <button type="button" aria-label="Reset view" onClick={() => Object.assign(view.current, { yaw: 0.6, pitch: 1.0, zoom: 1 })} className="h-9 w-9 border-t border-white/20 text-xs hover:bg-white/10">⟲</button>
       </div>
       {live === 0 && (
