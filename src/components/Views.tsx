@@ -372,7 +372,9 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
       p.set("lat", spot.lat.toFixed(4));
       p.set("lng", spot.lng.toFixed(4));
     }
-    const url = (scope === "mine" ? "/api/entries" : "/api/notes") + (p.toString() ? `?${p}` : scope === "mine" ? "?archived=open" : "");
+    // Mine always goes through ranked search, so cards shared with you are in it too.
+    if (scope === "mine" && !p.has("when")) p.set("when", "open");
+    const url = (scope === "mine" ? "/api/entries" : "/api/notes") + (p.toString() ? `?${p}` : "");
     const t = setTimeout(() => {
       api<Scored[]>(url).then((r) => live && setItems(r)).catch(() => live && setItems([]));
     }, 200);
