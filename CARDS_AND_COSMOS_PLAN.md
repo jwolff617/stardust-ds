@@ -1,4 +1,36 @@
-# Cards, search, settings and cosmos views (plan, 2026-12-11)
+# Cards, search, settings and cosmos views (plan and build, 2026-12-11)
+
+## Status (end of 2026-12-11)
+
+- **Live on main:** step 1 (Settings page, labels on/off, cosmos action bar, home can be the cosmos).
+- **Built and tested on branch `cards`, waiting on migrations:** card types, ranked search,
+  mentions, the four cosmos views, shared cards, Sage AI support for all of it.
+- **To go live:** run `0065_card_types_and_search.sql`, `0066_mentions.sql`,
+  `0067_shared_cards.sql` in the Supabase SQL editor, in that order. All three only add things.
+  Then merge `cards` into main and push. Tested on a full local copy of the database
+  (all 67 migrations from scratch), two test accounts, and a production build.
+
+## What changed from the plan while building
+
+- Search scoring is a points system in `search_cards()` (0065). Words up to 45 points
+  (share of words found with endings, title hits, exact words, typos, part-words), intent
+  up to 14 (you named a type like "events" or a ring like "work"), near up to 15, time up to 16
+  (fresh cards, events in the next two weeks; events already over lose points), trust in
+  public search (+6 from a match, -10 per report). A short list of same-meaning words
+  (bike/bicycle, job/work/hiring, food/groceries...) lives in `src/lib/cards.ts`.
+- Places: "Neighborhood, city" first (suggested from your earlier places), "Add an exact
+  address" is a link. Pins come from "Find on map" (OpenStreetMap, asked from our server)
+  or "Use where I am". Events also keep a "Where" (neighborhood).
+- Cosmos views keep the five rings: Places, Time and People use height (Home & basic needs at
+  the ground, Stardust in the sky); Resources is the spiral with Have and Need arms. Spiral
+  now has three arms: Journal (you), Shared (us), Note (other).
+- Time is a spiral year clock: one turn a year, today at the top, the next weeks stretched
+  so they have room.
+- Shared cards: invite only people you've matched with. Members read and reply; only the
+  owner edits. They show under Connections → Shared with you, and in Search mine.
+
+---
+
 
 Goal: bring back the best of 1.0 (people, places, events, orgs, resources, collabs)
 without bringing back 1.0's weight. Rule: each card gets **one more choice**, and each
