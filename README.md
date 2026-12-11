@@ -1,4 +1,6 @@
-# Stardust
+# Stardust Cosmos
+
+Store name: Stardust Cosmos. Subtitle: Private journal, public notes. Home-screen name: Stardust. Domain: stardust.place (stardustds.xyz until then).
 
 Stardust is the center of the spiral: cosmic interconnectedness. It does three things.
 

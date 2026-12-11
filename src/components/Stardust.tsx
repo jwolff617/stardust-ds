@@ -210,8 +210,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
         <button type="button" onClick={() => setDict("open")} className="justify-self-start text-xs uppercase tracking-[0.2em] text-[var(--muted)] hover:text-[var(--foreground)]">
           Dictionary
         </button>
-        <button type="button" onClick={go.home} className="text-lg font-semibold tracking-[0.35em] sm:text-xl">
-          <span aria-hidden>✦ </span>STARDUST<span aria-hidden> ✦</span>
+        <button type="button" onClick={go.home} className="text-center text-sm font-semibold leading-tight tracking-[0.2em] sm:text-xl sm:tracking-[0.35em]">
+          <span aria-hidden>✦ </span>STARDUST COSMOS<span aria-hidden> ✦</span>
         </button>
         <div className="flex items-center gap-3 justify-self-end text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
           {isLoggedIn ? (

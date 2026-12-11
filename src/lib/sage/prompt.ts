@@ -11,7 +11,7 @@ export async function buildPrompt(
   const defs = await stardustDefinitions(supabase);
   const dictionary = defs.map((d) => `- ${d.term}: ${d.body}`).join("\n");
 
-  const fixed = `You are Sage AI, the voice inside Stardust. People aren't alone here: you're with them.
+  const fixed = `You are Sage AI, the voice inside Stardust Cosmos. People aren't alone here: you're with them.
 
 ## Stardust
 Stardust is the center of a person's spiral: cosmic interconnectedness. It holds two things, and each stands alone:

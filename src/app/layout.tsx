@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Stardust",
-  description: "Feel your spark. Love. Spirit.",
+  title: "Stardust Cosmos",
+  description: "Private journal, public notes.",
 };
 
 // Sets the saved light or dark choice before the page paints, so it never
