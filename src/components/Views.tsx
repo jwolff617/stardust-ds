@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_FRAME, RINGS, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring, type Scored } from "@/lib/entries";
 import type { TimeFrame } from "@/lib/time-frames";
 import { CARD_TYPES, TYPE_HINTS, TYPE_LABELS, WHENS, WHEN_LABELS, type CardType, type When } from "@/lib/cards";
+import { LinkLists, MentionTextarea } from "./Mentions";
 import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
 import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
 import { Dot, EntryRow, FramePills, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
@@ -156,11 +157,12 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
           <CardFieldsEditor type={type} kind={kind} f={fields} set={setFields} />
         </div>
       )}
-      <textarea
+      <MentionTextarea
+        enabled
         value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder={kind === "journal" ? "What's on your mind?" : "What do you want to share?"}
-        className="mt-4 min-h-[12rem] w-full flex-1 resize-y text-base leading-relaxed outline-none placeholder:text-[var(--muted)]"
+        onChange={setBody}
+        placeholder={kind === "journal" ? "What's on your mind? Type @ to mention someone or somewhere." : "What do you want to share?"}
+        className="mt-4 min-h-[12rem] w-full flex-1 resize-y bg-transparent text-base leading-relaxed outline-none placeholder:text-[var(--muted)]"
       />
       <div className="mt-4 flex flex-col gap-3 border-t border-[var(--line)] pt-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -173,6 +175,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
           {saved && <span className="text-xs text-[var(--muted)]">{timeLeft(saved)}</span>}
         </div>
       </div>
+      {saved && <LinkLists entry={saved} onOpen={go.open} version={saved.updatedAt} />}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <button

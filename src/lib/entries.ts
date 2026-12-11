@@ -459,3 +459,40 @@ export async function saveMyProfile(supabase: SupabaseClient, userId: string, pa
   }
   return { ok: true, value: null };
 }
+
+// ---- Mentions ----
+
+export type Links = { mentions: Entry[]; mentionedIn: Entry[] };
+
+// What this card names with @, and what names it.
+export async function linksOf(supabase: SupabaseClient, userId: string, id: string): Promise<Links> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { mentions: [], mentionedIn: [] };
+  const [{ data: out }, { data: inc }] = await Promise.all([
+    supabase.from("entry_links").select("to_id").eq("from_id", id).eq("owner_user_id", userId),
+    supabase.from("entry_links").select("from_id").eq("to_id", id).eq("owner_user_id", userId),
+  ]);
+  const ids = [...new Set([...(out ?? []).map((l) => l.to_id as string), ...(inc ?? []).map((l) => l.from_id as string)])];
+  if (ids.length === 0) return { mentions: [], mentionedIn: [] };
+  const { data } = await supabase.from("entries").select(COLS).in("id", ids);
+  const all = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, toEntry(r, userId)]));
+  const pick = (list: string[]) => list.map((x) => all.get(x)).filter((e): e is Entry => Boolean(e)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return { mentions: pick((out ?? []).map((l) => l.to_id as string)), mentionedIn: pick((inc ?? []).map((l) => l.from_id as string)) };
+}
+
+// Every link you have, for the People view of the cosmos.
+export async function allLinks(supabase: SupabaseClient, userId: string): Promise<{ from: string; to: string }[]> {
+  const { data } = await supabase.from("entry_links").select("from_id, to_id").eq("owner_user_id", userId).limit(5000);
+  return (data ?? []).map((l) => ({ from: l.from_id as string, to: l.to_id as string }));
+}
+
+// Your cards that can be @mentioned (everything but thoughts).
+export async function mentionables(supabase: SupabaseClient, userId: string): Promise<{ id: string; title: string; type: CardType }[]> {
+  const { data } = await supabase
+    .from("entries")
+    .select("id, title, type")
+    .eq("owner_user_id", userId)
+    .neq("type", "thought")
+    .order("updated_at", { ascending: false })
+    .limit(500);
+  return (data ?? []) as { id: string; title: string; type: CardType }[];
+}
