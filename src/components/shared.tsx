@@ -34,6 +34,34 @@ export function timeLeft(e: Pick<Entry, "expiresAt" | "archived">): string {
   return `Archives in ${Math.round(mo / 12)} years`;
 }
 
+// "Sat, Dec 14, 7:00 PM" in the reader's own time.
+export function when(iso: string, withTime = true): string {
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }), ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}) });
+}
+
+// One short line that says what a card is: "Event · Sat, Dec 14, 7:00 PM".
+export function cardLine(e: Entry): string {
+  switch (e.type) {
+    case "place":
+      return ["Place", e.placeArea, e.placeAddress].filter(Boolean).join(" · ");
+    case "event": {
+      if (!e.startsAt) return "Event";
+      const over = new Date(e.endsAt ?? e.startsAt).getTime() < Date.now();
+      return `Event · ${when(e.startsAt)}${over ? " · over" : ""}`;
+    }
+    case "resource":
+      return `Resource · ${e.haveNeed === "need" ? "Needs" : "Has"}`;
+    case "org":
+      return e.link ? `Org · ${new URL(e.link).hostname.replace(/^www\./, "")}` : "Org";
+    case "person":
+      return "Person";
+    default:
+      return "";
+  }
+}
+
 export function Dot({ kind, size = 8 }: { kind: Kind; size?: number }) {
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: KIND_COLOR[kind] }} />;
 }
@@ -77,7 +105,7 @@ export function Panel({ title, onClose, children, accent }: { title: React.React
   );
 }
 
-export function EntryRow({ e, onOpen, showAuthor }: { e: Entry; onOpen: () => void; showAuthor?: boolean }) {
+export function EntryRow({ e, onOpen, showAuthor, km }: { e: Entry; onOpen: () => void; showAuthor?: boolean; km?: number | null }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--soft)] ${e.archived ? "opacity-50" : ""}`}>
@@ -86,12 +114,13 @@ export function EntryRow({ e, onOpen, showAuthor }: { e: Entry; onOpen: () => vo
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{e.title}</span>
+          {e.type !== "thought" && <span className="block truncate text-xs text-[var(--muted)]">{cardLine(e)}</span>}
           <span className="block truncate text-sm text-[var(--muted)]">{e.body.split("\n")[0] || " "}</span>
         </span>
         <span className="shrink-0 text-right text-[11px] uppercase tracking-wider text-[var(--muted)]">
           {showAuthor ? e.author?.name : RING_LABELS[e.ring].split(" ")[0]}
           <br />
-          {e.archived ? "archived" : e.timeFrame}
+          {km != null ? `${km < 1 ? "<1" : Math.round(km)} km` : e.archived ? "archived" : e.timeFrame}
         </span>
       </button>
     </li>

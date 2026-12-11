@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { expiresAtFor, isTimeFrame, type TimeFrame } from "./time-frames";
+import { isCardType, isHaveNeed, parseSearch, type CardType, type HaveNeed, type When } from "./cards";
 
 // Stardust holds two things, and each one stands alone:
 //   a journal entry (private, only you) and a note (public, anyone).
@@ -11,9 +12,18 @@ export type Entry = {
   id: string;
   kind: Kind;
   ring: Ring;
+  type: CardType;
   title: string;
   body: string;
   timeFrame: TimeFrame;
+  placeArea: string | null;
+  placeAddress: string | null;
+  lat: number | null;
+  lng: number | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  link: string | null;
+  haveNeed: HaveNeed | null;
   expiresAt: string | null;
   archived: boolean;
   createdAt: string;
@@ -37,12 +47,21 @@ export const isRing = (r: unknown): r is Ring => typeof r === "string" && (RINGS
 export const isKind = (k: unknown): k is Kind => k === "journal" || k === "note";
 export const DEFAULT_FRAME: Record<Kind, TimeFrame> = { journal: "week", note: "month" };
 
-const COLS = "id, kind, ring, title, body, time_frame, expires_at, archived_at, created_at, updated_at, owner_user_id, owner:profiles!owner_user_id(id, display_name)";
+const COLS = "id, kind, ring, type, place_area, place_address, lat, lng, starts_at, ends_at, link, have_need, title, body, time_frame, expires_at, archived_at, created_at, updated_at, owner_user_id, owner:profiles!owner_user_id(id, display_name)";
 
 type Row = {
   id: string;
   kind: Kind;
   ring: Ring;
+  type: CardType;
+  place_area: string | null;
+  place_address: string | null;
+  lat: number | null;
+  lng: number | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  link: string | null;
+  have_need: HaveNeed | null;
   title: string;
   body: string;
   time_frame: TimeFrame;
@@ -65,6 +84,15 @@ function toEntry(r: Row, userId: string | null): Entry {
     id: r.id,
     kind: r.kind,
     ring: r.ring,
+    type: r.type ?? "thought",
+    placeArea: r.place_area,
+    placeAddress: r.place_address,
+    lat: r.lat,
+    lng: r.lng,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    link: r.link,
+    haveNeed: r.have_need,
     title: r.title,
     body: r.body,
     timeFrame: r.time_frame,
@@ -82,11 +110,78 @@ function cleanQuery(q: string): string {
   return q.replace(/[,()%*\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
 }
 
+// The type's own fields, cleaned. Fields that don't belong to the type are
+// cleared, so a card never carries a hidden address or date.
+export type CardFields = {
+  type?: string;
+  placeArea?: string | null;
+  placeAddress?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  link?: string | null;
+  haveNeed?: string | null;
+};
+
+const clip = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+const when = (v: unknown) => {
+  if (typeof v !== "string" || !v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+const num = (v: unknown, lim: number) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= lim ? v : null);
+function cleanLink(v: unknown): string | null {
+  const t = clip(v, 500);
+  if (!t) return null;
+  const withScheme = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(withScheme);
+    return u.hostname.includes(".") ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function cardRow(type: CardType, f: CardFields): Record<string, unknown> {
+  const lat = num(f.lat, 90);
+  const lng = num(f.lng, 180);
+  const pin = lat !== null && lng !== null;
+  let starts = when(f.startsAt);
+  let ends = when(f.endsAt);
+  if (starts && ends && ends < starts) [starts, ends] = [ends, starts];
+  return {
+    type,
+    place_area: type === "place" ? clip(f.placeArea, 120) : null,
+    place_address: type === "place" ? clip(f.placeAddress, 200) : null,
+    lat: type === "place" && pin ? lat : null,
+    lng: type === "place" && pin ? lng : null,
+    starts_at: type === "event" ? starts : null,
+    ends_at: type === "event" && starts ? ends : null,
+    link: type === "org" || type === "resource" ? cleanLink(f.link) : null,
+    have_need: type === "resource" ? (isHaveNeed(f.haveNeed) ? f.haveNeed : "have") : null,
+  };
+}
+
+// An event never archives before it's over: a day after it ends, at the earliest.
+function expiryFor(frame: TimeFrame, timeZone: string, row: Record<string, unknown>): string | null {
+  const base = expiresAtFor(frame, new Date(), timeZone);
+  const end = (row.ends_at ?? row.starts_at) as string | null;
+  if (!base || !end) return base?.toISOString() ?? null;
+  const after = new Date(new Date(end).getTime() + 86_400_000);
+  return (after > base ? after : base).toISOString();
+}
+
+const PERSON_PUBLIC = "A person card stays private (journal). Write a note about a place, an event, or an idea instead.";
+
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 function friendly(error: { code?: string; message: string }, title?: string): string {
   if (error.code === "23505") return `You already have one called "${title}". Open it and add to it, or pick another title.`;
-  if (error.code === "23514") return "That's too long, or the title is empty.";
+  if (error.code === "23514") {
+    if (error.message.includes("person_not_public")) return PERSON_PUBLIC;
+    return "That's too long, or the title is empty.";
+  }
   return error.message;
 }
 
@@ -105,6 +200,47 @@ export async function listMine(
   if (opts.archived === "archived") query = query.not("archived_at", "is", null);
   const { data } = await query;
   return ((data ?? []) as unknown as Row[]).map((r) => toEntry(r, userId));
+}
+
+export type SearchOpts = {
+  scope: "mine" | "public";
+  q?: string;
+  types?: CardType[] | null;
+  rings?: Ring[] | null;
+  when?: When;
+  lat?: number | null;
+  lng?: number | null;
+  limit?: number;
+};
+export type Scored = Entry & { score?: number; why?: Record<string, number | null> };
+
+// Ranked search: the words are read (stop words out, type and ring words
+// noticed, other spellings added), then search_cards() scores each card.
+export async function searchCards(supabase: SupabaseClient, userId: string | null, o: SearchOpts): Promise<Scored[]> {
+  if (o.scope === "mine" && !userId) return [];
+  if (o.scope === "mine") await supabase.rpc("sweep_expired_entries");
+  const p = parseSearch(o.q ?? "");
+  const types = o.types?.length ? o.types : p.types;
+  const { data: hits, error } = await supabase.rpc("search_cards", {
+    p_scope: o.scope,
+    p_words: p.words,
+    p_types: types?.length ? types : null,
+    p_rings: o.rings?.length ? o.rings : null,
+    p_type_hints: p.typeHints,
+    p_ring_hints: p.ringHints,
+    p_when: o.when ?? "open",
+    p_lat: o.lat ?? null,
+    p_lng: o.lng ?? null,
+    p_limit: o.limit ?? 60,
+  });
+  if (error || !hits?.length) return [];
+  const rows = hits as { id: string; score: number; parts: Record<string, number | null> }[];
+  const { data } = await supabase.from("entries").select(COLS).in("id", rows.map((h) => h.id));
+  const byId = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, toEntry(r, userId)]));
+  return rows.flatMap((h) => {
+    const e = byId.get(h.id);
+    return e ? [{ ...e, score: h.score, why: h.parts }] : [];
+  });
 }
 
 // Everyone's open notes. The policy only lets public notes through.
@@ -135,16 +271,18 @@ export async function findMineByTitle(supabase: SupabaseClient, userId: string, 
 export async function createEntry(
   supabase: SupabaseClient,
   userId: string,
-  input: { kind: Kind; title: string; body?: string; timeFrame?: string; ring?: string },
+  input: { kind: Kind; title: string; body?: string; timeFrame?: string; ring?: string } & CardFields,
   timeZone: string,
 ): Promise<Result<Entry>> {
   const title = input.title.trim();
   if (!title) return { ok: false, error: "Give it a title." };
+  const type: CardType = isCardType(input.type) ? input.type : "thought";
+  if (type === "person" && input.kind === "note") return { ok: false, error: PERSON_PUBLIC };
   const frame: TimeFrame = isTimeFrame(input.timeFrame) ? input.timeFrame : DEFAULT_FRAME[input.kind];
-  const expires = expiresAtFor(frame, new Date(), timeZone);
+  const card = cardRow(type, input);
   const { data, error } = await supabase
     .from("entries")
-    .insert({ owner_user_id: userId, kind: input.kind, ring: isRing(input.ring) ? input.ring : "stardust", title, body: input.body ?? "", time_frame: frame, expires_at: expires?.toISOString() ?? null })
+    .insert({ owner_user_id: userId, kind: input.kind, ring: isRing(input.ring) ? input.ring : "stardust", title, body: input.body ?? "", time_frame: frame, expires_at: expiryFor(frame, timeZone, card), ...card })
     .select(COLS)
     .single();
   if (error) return { ok: false, error: friendly(error, title) };
@@ -156,7 +294,7 @@ export async function updateEntry(
   supabase: SupabaseClient,
   userId: string,
   id: string,
-  patch: { title?: string; body?: string; timeFrame?: string; kind?: string; ring?: string; archived?: boolean },
+  patch: { title?: string; body?: string; timeFrame?: string; kind?: string; ring?: string; archived?: boolean } & CardFields,
   timeZone: string,
 ): Promise<Result<Entry>> {
   const current = await getEntry(supabase, userId, id);
@@ -169,12 +307,23 @@ export async function updateEntry(
   if (patch.body !== undefined) row.body = patch.body;
   if (isKind(patch.kind)) row.kind = patch.kind;
   if (isRing(patch.ring)) row.ring = patch.ring;
+  // Any card field sent: the whole card is rewritten from the merge.
+  const cardKeys = ["type", "placeArea", "placeAddress", "lat", "lng", "startsAt", "endsAt", "link", "haveNeed"] as const;
+  const cardChanged = cardKeys.some((k) => patch[k] !== undefined);
+  const type: CardType = isCardType(patch.type) ? patch.type : current.type;
+  if (cardChanged) {
+    const merged: CardFields = { ...current };
+    for (const k of cardKeys) if (patch[k] !== undefined) (merged as Record<string, unknown>)[k] = patch[k];
+    Object.assign(row, cardRow(type, merged));
+  }
+  if (type === "person" && (row.kind ?? current.kind) === "note") return { ok: false, error: PERSON_PUBLIC };
   const frameChanged = isTimeFrame(patch.timeFrame) && patch.timeFrame !== current.timeFrame;
   if (frameChanged) row.time_frame = patch.timeFrame;
-  // Restoring, or a new time frame, starts the clock again.
-  if (frameChanged || patch.archived === false) {
+  // Restoring, a new time frame, or a new date starts the clock again.
+  const dateChanged = cardChanged && (row.starts_at !== current.startsAt || row.ends_at !== current.endsAt);
+  if (frameChanged || patch.archived === false || dateChanged) {
     const frame = (frameChanged ? patch.timeFrame : current.timeFrame) as TimeFrame;
-    row.expires_at = expiresAtFor(frame, new Date(), timeZone)?.toISOString() ?? null;
+    row.expires_at = expiryFor(frame, timeZone, { starts_at: row.starts_at ?? current.startsAt, ends_at: row.ends_at ?? current.endsAt });
     row.archived_at = null;
   }
   if (patch.archived === true) row.archived_at = new Date().toISOString();
