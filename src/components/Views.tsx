@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_FRAME, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring } from "@/lib/entries";
 import type { TimeFrame } from "@/lib/time-frames";
-import { Dot, EntryRow, FramePills, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, RingPills, api, timeLeft } from "./shared";
+import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
+import { Dot, EntryRow, FramePills, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft } from "./shared";
 
 export type Go = {
   home: () => void;
@@ -394,7 +395,7 @@ export function ConnectionsView({ go, onCount }: { go: Go; onCount: (n: number) 
 
 // ---- Your profile: name, public reach line, private reveal ----
 
-export function ProfileView({ go, flash, onName }: { go: Go; flash: (t: string) => void; onName: (n: string) => void }) {
+export function ProfileView({ go, flash, onName, onSettings }: { go: Go; flash: (t: string) => void; onName: (n: string) => void; onSettings: () => void }) {
   const [p, setP] = useState<MyProfile | null>(null);
   useEffect(() => {
     api<MyProfile>("/api/profile").then(setP).catch(() => {});
@@ -429,9 +430,34 @@ export function ProfileView({ go, flash, onName }: { go: Go; flash: (t: string) 
           {field("name", "Name", "Shown on your notes.")}
           {field("reachMe", "Reach me (public)", "Anyone can see this. An Instagram, a website, or leave it blank.", true)}
           {field("reveal", "Reveal (matches only)", "Only people you've matched with see this: a phone number, an email.", true)}
-          <button type="button" onClick={save} className="self-start rounded-full bg-[var(--foreground)] px-5 py-2 text-sm text-[var(--background)]">Save</button>
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={save} className="rounded-full bg-[var(--foreground)] px-5 py-2 text-sm text-[var(--background)]">Save</button>
+            <button type="button" onClick={onSettings} className="ml-auto text-sm text-[var(--muted)] hover:text-[var(--foreground)]">⚙ Settings</button>
+          </div>
         </>
       )}
+    </Panel>
+  );
+}
+
+// ---- Settings: saved in this browser ----
+
+export function SettingsView({ go }: { go: Go }) {
+  const [s, set] = useSettings();
+  const row = (label: string, hint: string, control: React.ReactNode) => (
+    <div className="mb-6">
+      <span className="text-[11px] uppercase tracking-[0.2em] text-[var(--muted)]">{label}</span>
+      <div className="mt-2">{control}</div>
+      <span className="mt-1.5 block text-xs text-[var(--muted)]">{hint}</span>
+    </div>
+  );
+  return (
+    <Panel onClose={go.home} title="Settings">
+      {row("Look", "Light, dark, or whatever your phone or computer is set to.", <Pills options={THEMES} labels={THEME_LABELS} value={s.theme} onChange={(theme) => set({ theme })} label="Look" />)}
+      {row("Home screen", "What you see first: the four action cards, or your cosmos.", <Pills options={HOMES} labels={HOME_LABELS} value={s.home} onChange={(home) => set({ home })} label="Home screen" />)}
+      {row("Cosmos labels", "Names on the stars and rings. Off is calmer; hovering a star still shows it.", <Pills options={["on", "off"] as const} labels={{ on: "On", off: "Off" }} value={s.labels ? "on" : "off"} onChange={(v) => set({ labels: v === "on" })} label="Cosmos labels" />)}
+      {row("Cosmos opens on", "The view the cosmos starts with. You can switch any time.", <Pills options={COSMOS_VIEWS} labels={COSMOS_VIEW_LABELS} value={s.cosmosView} onChange={(cosmosView) => set({ cosmosView })} label="Cosmos opens on" />)}
+      <p className="mt-auto text-xs text-[var(--muted)]">Settings stay in this browser. A phone and a computer each keep their own.</p>
     </Panel>
   );
 }

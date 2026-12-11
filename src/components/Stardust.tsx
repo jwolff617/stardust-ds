@@ -7,10 +7,13 @@ import type { Entry, Kind } from "@/lib/entries";
 import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
 import { KIND_COLOR, api } from "./shared";
-import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, type Go } from "./Views";
+import { useSettings } from "@/lib/settings";
+import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go } from "./Views";
 
 type View =
   | { v: "home" }
+  | { v: "actions" }
+  | { v: "settings" }
   | { v: "edit"; kind: Kind; entry?: Entry; key: number }
   | { v: "read"; entry: Entry }
   | { v: "mine"; q: string }
@@ -55,6 +58,11 @@ const CARDS: { key: string; title: string; line: string; color?: string }[] = [
 
 export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: boolean; userName: string | null }) {
   const [view, setView] = useState<View>({ v: "home" });
+  const [settings, setSettings] = useSettings();
+  // Home is the four action cards, or the cosmos if you picked that.
+  const homeIsCosmos = isLoggedIn && settings.home === "cosmos";
+  const showActions = view.v === "actions" || (view.v === "home" && !homeIsCosmos);
+  const showCosmos = view.v === "cosmos" || (view.v === "home" && homeIsCosmos);
   const [name, setName] = useState(initialName);
   const [dict, setDict] = useState<"closed" | "open" | "min">("closed");
   const [input, setInput] = useState("");
@@ -94,9 +102,9 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
     api<{ asked: unknown[] }>("/api/connections").then((c) => setAsked(c.asked.length)).catch(() => {});
   }, [isLoggedIn, reloadKey]);
   useEffect(() => {
-    if (!isLoggedIn || view.v !== "cosmos") return;
+    if (!isLoggedIn || !showCosmos) return;
     api<Entry[]>("/api/entries?archived=open").then(setMine).catch(() => {});
-  }, [isLoggedIn, view.v, reloadKey]);
+  }, [isLoggedIn, showCosmos, reloadKey]);
 
   const openCard = (key: string) => {
     if (key === "journal" || key === "note") go.edit(key);
@@ -207,7 +215,13 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   return (
     <div className="flex min-h-screen flex-col">
       <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-4 sm:px-8">
-        <button type="button" onClick={go.home} aria-label="Home" title="Home" className="justify-self-start text-2xl leading-none hover:opacity-70">
+        <button
+          type="button"
+          onClick={() => (homeIsCosmos && showCosmos ? setView({ v: "actions" }) : go.home())}
+          aria-label={homeIsCosmos && showCosmos ? "Actions" : "Home"}
+          title={homeIsCosmos && showCosmos ? "Actions" : "Home"}
+          className="justify-self-start text-2xl leading-none hover:opacity-70"
+        >
           ✦
         </button>
         <button type="button" onClick={go.home} className="text-center text-sm font-semibold leading-tight tracking-[0.2em] sm:text-xl sm:tracking-[0.35em]">
@@ -218,6 +232,9 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             <>
               <button type="button" onClick={() => setView({ v: "profile" })} className="hidden max-w-[10rem] truncate normal-case tracking-normal hover:text-[var(--foreground)] sm:inline">
                 {name || "Profile"}
+              </button>
+              <button type="button" onClick={() => setView({ v: "settings" })} aria-label="Settings" title="Settings" className="text-base leading-none hover:text-[var(--foreground)]">
+                ⚙
               </button>
               <form action={signOut}>
                 <button type="submit" className="hover:text-[var(--foreground)]">Log out</button>
@@ -230,7 +247,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       </header>
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-40 sm:px-8">
-        {view.v === "home" && (
+        {showActions && (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {CARDS.map((c) => (
@@ -267,16 +284,42 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
         {view.v === "notes" && <NotesList go={go} initialQ={view.q} reloadKey={reloadKey} />}
         {view.v === "person" && <PersonView key={view.id} id={view.id} go={go} loggedIn={isLoggedIn} flash={flash} />}
         {view.v === "connections" && <ConnectionsView go={go} onCount={setAsked} />}
-        {view.v === "profile" && <ProfileView go={go} flash={flash} onName={setName} />}
-        {view.v === "cosmos" && (
+        {view.v === "profile" && <ProfileView go={go} flash={flash} onName={setName} onSettings={() => setView({ v: "settings" })} />}
+        {view.v === "settings" && <SettingsView go={go} />}
+        {showCosmos && (
           <section>
             <div className="mb-3 flex items-center">
               <h2 className="text-sm font-semibold uppercase tracking-[0.2em]">Your cosmos</h2>
-              <button type="button" onClick={go.home} aria-label="Close" className="ml-auto px-2 text-xl leading-none text-[var(--muted)] hover:text-[var(--foreground)]">
-                ×
+              <button
+                type="button"
+                onClick={() => (homeIsCosmos ? setView({ v: "actions" }) : go.home())}
+                aria-label={homeIsCosmos ? "Actions" : "Close"}
+                className="ml-auto px-2 text-xl leading-none text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                {homeIsCosmos ? <span className="text-xs uppercase tracking-[0.2em]">Actions</span> : "×"}
               </button>
             </div>
-            <Cosmos entries={mine} onOpen={go.open} />
+            <Cosmos
+              entries={mine}
+              onOpen={go.open}
+              labels={settings.labels}
+              onToggleLabels={() => setSettings({ labels: !settings.labels })}
+              actions={
+                <div className="flex flex-wrap justify-center gap-1.5 text-[11px]">
+                  {CARDS.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() => openCard(c.key)}
+                      className="rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
+                      style={c.color ? { borderColor: c.color } : undefined}
+                    >
+                      {c.title}
+                    </button>
+                  ))}
+                </div>
+              }
+            />
           </section>
         )}
       </main>

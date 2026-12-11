@@ -61,7 +61,19 @@ function place(e: Entry, focus: Ring | null): Star {
   };
 }
 
-export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entry) => void }) {
+export function Cosmos({
+  entries,
+  onOpen,
+  labels: showLabels = true,
+  onToggleLabels,
+  actions,
+}: {
+  entries: Entry[];
+  onOpen: (e: Entry) => void;
+  labels?: boolean;
+  onToggleLabels?: () => void;
+  actions?: React.ReactNode;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ yaw: 0.6, pitch: 1.0, zoom: 1 });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -77,6 +89,10 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
   const [full, setFull] = useState(false);
   const focusRef = useRef<Ring | null>(null);
   const labels = useRef<{ ring: Ring; sx: number; sy: number }[]>([]);
+  const labelsOn = useRef(showLabels);
+  useEffect(() => {
+    labelsOn.current = showLabels;
+  }, [showLabels]);
 
   // Full screen: the browser's own full screen where it works, and the
   // whole window everywhere else (iPhone). Esc or the button comes back.
@@ -167,7 +183,7 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
       ctx.font = "10px sans-serif";
       ctx.textAlign = "center";
       labels.current = [];
-      if (!focusRef.current) RINGS.forEach((ring, i) => {
+      if (!focusRef.current && labelsOn.current) RINGS.forEach((ring, i) => {
         const th = (i + 0.5) * TURNS;
         const r = 24 + 34 * th;
         for (const arm of [0, Math.PI]) {
@@ -212,7 +228,7 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
         ctx.arc(p.sx, p.sy, size, 0, Math.PI * 2);
         ctx.fill();
         // Soon to go: the title shows.
-        if (s.t < 0.45 || stars.current.length <= 12) {
+        if (labelsOn.current && (s.t < 0.45 || stars.current.length <= 12)) {
           ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.55 * bright})`;
           ctx.font = `${s.t < 0.45 ? "600 " : ""}11px sans-serif`;
           ctx.fillText(shortTitle(s.e.title), p.sx, p.sy - size - 6);
@@ -327,10 +343,12 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
           <span className="block opacity-70">{hover.e.body.slice(0, 120)}</span>
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-3 left-4 flex gap-4 text-[11px] text-white/70">
+      {actions && <div className="absolute inset-x-0 bottom-9 flex justify-center px-3">{actions}</div>}
+      <div className="pointer-events-none absolute bottom-3 left-4 right-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/70">
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(246,197,107)" }} /> Journal · you</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(127,179,255)" }} /> Note · other</span>
         <span>Bright and low: soon to let go · Faint and high: lasting</span>
+        <span className="text-white/45">Drag to turn · scroll or pinch to zoom</span>
       </div>
       <div className="absolute inset-x-14 top-9 flex flex-wrap justify-center gap-1.5 text-[11px] sm:top-3">
         {focus ? (
@@ -345,13 +363,17 @@ export function Cosmos({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entr
           ))
         )}
       </div>
-      <p className="pointer-events-none absolute left-4 top-3 text-[11px] text-white/50">Drag to turn · scroll or pinch to zoom</p>
       <div className="absolute right-3 top-3 flex flex-col overflow-hidden rounded-lg border border-white/20 bg-black/50 text-white">
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(view.current, 1.3)} className="h-9 w-9 text-lg hover:bg-white/10">+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoomBy(view.current, 1 / 1.3)} className="h-9 w-9 border-t border-white/20 text-lg hover:bg-white/10">−</button>
         <button type="button" aria-label={full ? "Exit full screen" : "Full screen"} onClick={toggleFull} className="h-9 w-9 border-t border-white/20 text-sm hover:bg-white/10">
           {full ? "⤡" : "⤢"}
         </button>
+        {onToggleLabels && (
+          <button type="button" aria-label={showLabels ? "Hide labels" : "Show labels"} aria-pressed={showLabels} title={showLabels ? "Hide labels" : "Show labels"} onClick={onToggleLabels} className={`h-9 w-9 border-t border-white/20 text-xs hover:bg-white/10 ${showLabels ? "" : "text-white/40 line-through"}`}>
+            Aa
+          </button>
+        )}
         <button type="button" aria-label="Reset view" onClick={() => Object.assign(view.current, { yaw: 0.6, pitch: 1.0, zoom: 1 })} className="h-9 w-9 border-t border-white/20 text-xs hover:bg-white/10">⟲</button>
       </div>
       {live === 0 && (
