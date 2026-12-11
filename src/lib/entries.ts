@@ -37,7 +37,7 @@ export const isRing = (r: unknown): r is Ring => typeof r === "string" && (RINGS
 export const isKind = (k: unknown): k is Kind => k === "journal" || k === "note";
 export const DEFAULT_FRAME: Record<Kind, TimeFrame> = { journal: "week", note: "month" };
 
-const COLS = "id, kind, ring, title, body, time_frame, expires_at, archived_at, created_at, updated_at, owner_user_id, owner:profiles(id, display_name)";
+const COLS = "id, kind, ring, title, body, time_frame, expires_at, archived_at, created_at, updated_at, owner_user_id, owner:profiles!owner_user_id(id, display_name)";
 
 type Row = {
   id: string;
