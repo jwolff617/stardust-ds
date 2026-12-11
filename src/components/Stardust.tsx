@@ -207,8 +207,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   return (
     <div className="flex min-h-screen flex-col">
       <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-4 sm:px-8">
-        <button type="button" onClick={() => setDict("open")} className="justify-self-start text-xs uppercase tracking-[0.2em] text-[var(--muted)] hover:text-[var(--foreground)]">
-          Dictionary
+        <button type="button" onClick={go.home} aria-label="Home" title="Home" className="justify-self-start text-2xl leading-none hover:opacity-70">
+          ✦
         </button>
         <button type="button" onClick={go.home} className="text-center text-sm font-semibold leading-tight tracking-[0.2em] sm:text-xl sm:tracking-[0.35em]">
           <span aria-hidden>✦ </span>STARDUST COSMOS<span aria-hidden> ✦</span>
@@ -312,6 +312,11 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               </svg>
             </button>
           </form>
+          <div className="mt-1.5 flex justify-end">
+            <button type="button" onClick={() => setDict("open")} className="text-[10px] uppercase tracking-[0.2em] text-[var(--muted)] opacity-60 hover:opacity-100">
+              Dictionary
+            </button>
+          </div>
         </div>
       </footer>
 
