@@ -6,7 +6,7 @@
 // brightness: soon to let go is bright, lasting is faint. During a search,
 // only matches light, and the best match is brightest.
 
-import { RINGS, type Entry } from "./entries";
+import { RINGS, type Entry, type Ring } from "./entries";
 
 export type P3 = { x: number; y: number; z: number };
 export type Star = P3 & { e: Entry; lit: boolean; glow: number };
@@ -29,24 +29,25 @@ export function timeScale(e: Entry): number {
   return Math.min(0.95, Math.log1p(h) / Math.log1p(HORIZON_H));
 }
 
-// Flat like a galaxy, with a little thickness.
-function place(e: Entry): P3 {
+// Flat like a galaxy, with a little thickness. With a ring in focus, that
+// ring becomes the center and its stars spread along the whole arm.
+function place(e: Entry, focus: Ring | null): P3 {
   const ring = RINGS.indexOf(e.ring);
-  const theta = (ring + 0.15 + hash(e.id) * 0.7) * TURNS;
+  const theta = focus ? (0.15 + hash(e.id) * (RINGS.length - 0.3)) * TURNS : (ring + 0.15 + hash(e.id) * 0.7) * TURNS;
   const r = 24 + 34 * theta;
   const spread = (hash(e.id + "s") - 0.5) * 18;
   const arm = KIND_ARM[e.kind];
   return { x: Math.cos(theta + arm) * r + spread, y: Math.sin(theta + arm) * r + spread, z: (hash(e.id + "z") - 0.5) * 14 };
 }
 
-export function layout(entries: Entry[], hits: Hits = null): Star[] {
+export function layout(entries: Entry[], hits: Hits = null, focus: Ring | null = null): Star[] {
   const top = hits ? Math.max(1, ...hits.values()) : 1;
   return entries
-    .filter((e) => !e.archived)
+    .filter((e) => !e.archived && (!focus || e.ring === focus))
     .map((e) => {
       const lit = !hits || hits.has(e.id);
       const glow = !lit ? 0 : hits ? 0.25 + 0.75 * ((hits.get(e.id) ?? 0) / top) : 1 - 0.72 * timeScale(e);
-      return { e, ...place(e), lit, glow };
+      return { e, ...place(e, focus), lit, glow };
     });
 }
 

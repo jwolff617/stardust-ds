@@ -80,6 +80,15 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const [spot, setSpot] = useState<{ lat: number; lng: number } | null>(null);
   const [searchNote, setSearchNote] = useState("");
   const query = useMemo(() => readQuery(q), [q]);
+  // Filter taps add or remove their word in the box, so they stack:
+  // Only me + Thoughts + This week reads "mine thoughts this week".
+  const hasWord = (w: string) => new RegExp(`(^|\\s)${w}(\\s|$)`, "i").test(q.trim());
+  const toggleWord = (w: string) =>
+    setQ((cur) => {
+      const re = new RegExp(`(^|\\s)${w}(?=\\s|$)`, "i");
+      const t = cur.trim();
+      return (re.test(t) ? t.replace(re, " ") : `${t} ${w}`).replace(/\s+/g, " ").trim();
+    });
   const searchKey = q.trim() ? JSON.stringify([query, query.near ? spot : null, reloadKey]) : "";
   const results = searchKey && found?.key === searchKey ? found.items : null;
   const hits: Hits = useMemo(() => (results ? new Map(results.map((r) => [r.id, r.score ?? 1])) : null), [results]);
@@ -313,15 +322,24 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               </button>
             )}
           </div>
-          {!q ? (
-            <div className="pointer-events-auto mt-2 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" onClick={() => setQ(s.toLowerCase())} className="shrink-0 rounded-full px-2.5 py-1 text-xs text-[rgb(var(--sky-ink)/0.50)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
-                  {s}
+          {/* View filters: always here; the one in use is lit; tap it again to clear. */}
+          <div className="pointer-events-auto mt-2 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
+            {SUGGESTIONS.map((sug) => {
+              const on = hasWord(sug.toLowerCase());
+              return (
+                <button
+                  key={sug}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggleWord(sug.toLowerCase())}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-xs ${on ? "border-[rgb(var(--sky-ink)/0.6)] bg-[rgb(var(--sky-ink))] text-[var(--sky-bg)]" : "border-[rgb(var(--sky-ink)/0.15)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink)/0.65)] hover:text-[rgb(var(--sky-ink))]"}`}
+                >
+                  {sug}
                 </button>
-              ))}
-            </div>
-          ) : (
+              );
+            })}
+          </div>
+          {!q ? null : (
             <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
               {results === null ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Looking…</p>
@@ -366,6 +384,34 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* The legend is also the who filter: tap a color to see only those. */}
+      {isLoggedIn && !open && (
+        <div className={`fixed left-3 z-10 flex flex-col gap-1 text-xs sm:left-5 ${reply || sending ? "bottom-[12rem]" : "bottom-[9.5rem]"}`}>
+          {(["journal", "shared", "note"] as const).map((k) => {
+            const word = k === "journal" ? "mine" : k === "shared" ? "shared" : "public";
+            const on = hasWord(word);
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  // Only one who at a time.
+                  setQ((cur) => {
+                    const rest = cur.replace(/(^|\s)(mine|shared|public)(?=\s|$)/gi, " ").replace(/\s+/g, " ").trim();
+                    return on ? rest : `${rest} ${word}`.trim();
+                  });
+                }}
+                className={`flex items-center gap-2 rounded-full px-2.5 py-1 text-left backdrop-blur ${on ? "bg-[var(--sky-glass)] text-[rgb(var(--sky-ink))] ring-1 ring-[rgb(var(--sky-ink)/0.4)]" : "text-[rgb(var(--sky-ink)/0.65)] hover:text-[rgb(var(--sky-ink))]"}`}
+              >
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: STAR_RGB[k] }} />
+                {k === "journal" ? "Only me" : k === "shared" ? "Shared" : "Public"}
+              </button>
+            );
+          })}
         </div>
       )}
 

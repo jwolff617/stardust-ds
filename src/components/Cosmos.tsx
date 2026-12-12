@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RINGS, RING_LABELS, type Entry } from "@/lib/entries";
+import { RINGS, RING_LABELS, type Entry, type Ring } from "@/lib/entries";
 import { KIND_ARM, KINDS_IN_ORDER, TURNS, layout, type Hits, type Star } from "@/lib/cosmos-layout";
 
 // The universe: your cards as stars, filling the screen behind everything.
 // Still (no spin), so a star stays where you tap. Drag to turn, scroll or
-// pinch to zoom, arrows and +/- work too. Tap a star to open it.
+// pinch to zoom, arrows and +/- work too. Tap a star to open it. Tap a
+// ring's name to make that ring the center; tap the center to go back.
 // Color is who (gold only you, purple shared, blue public). Brightness is
 // time (soon to let go is bright), or match strength during a search.
 
@@ -43,11 +44,13 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
   const nameBoxes = useRef<{ e: Entry; x0: number; y0: number; x1: number; y1: number }[]>([]);
   const [hover, setHover] = useState<{ e: Entry; x: number; y: number } | null>(null);
   const dust = useRef<{ x: number; y: number; z: number; a: number }[]>([]);
-  const stars = useMemo(() => layout(entries, hits), [entries, hits]);
-  const state = useRef({ ringNames, stars, searching: Boolean(hits), fresh });
+  const [focus, setFocus] = useState<Ring | null>(null);
+  const ringSpots = useRef<{ ring: Ring | null; x0: number; y0: number; x1: number; y1: number }[]>([]);
+  const stars = useMemo(() => layout(entries, hits, focus), [entries, hits, focus]);
+  const state = useRef({ ringNames, stars, searching: Boolean(hits), fresh, focus });
   useEffect(() => {
-    state.current = { ringNames, stars, searching: Boolean(hits), fresh };
-  }, [ringNames, stars, hits, fresh]);
+    state.current = { ringNames, stars, searching: Boolean(hits), fresh, focus };
+  }, [ringNames, stars, hits, fresh, focus]);
 
   // Background dust, made once on the client.
   useEffect(() => {
@@ -88,7 +91,7 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
       const { light, bg, ink, rgb: RGB } = sky();
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
-      const { ringNames: names, stars: S, searching, fresh: newest } = state.current;
+      const { ringNames: names, stars: S, searching, fresh: newest, focus: centered } = state.current;
 
       for (const d of dust.current) {
         const p = project(d.x, d.y, d.z, w, h);
@@ -127,11 +130,26 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
         const tw = ctx.measureText(text).width;
         taken.push({ x0: x - tw / 2 - 3, y0: y - 12, x1: x + tw / 2 + 3, y1: y + 4 });
       };
-      if (names) {
+      ringSpots.current = [];
+      const spot = (ring: Ring | null, text: string, x: number, y: number) => {
+        const tw = ctx.measureText(text).width;
+        ringSpots.current.push({ ring, x0: x - tw / 2 - 8, y0: y - 14, x1: x + tw / 2 + 8, y1: y + 6 });
+      };
+      // The center's name: Stardust, or the ring in focus (always shown when focused).
+      const centerName = centered ? RING_LABELS[centered].toUpperCase() : "STARDUST";
+      if (names || centered) {
         ctx.font = "600 12px sans-serif";
         ctx.fillStyle = `rgba(${ink},0.8)`;
-        ctx.fillText("STARDUST", core.sx, core.sy + 40 * core.s + 16);
-        claim("STARDUST", core.sx, core.sy + 40 * core.s + 16);
+        ctx.fillText(centerName, core.sx, core.sy + 40 * core.s + 16);
+        claim(centerName, core.sx, core.sy + 40 * core.s + 16);
+        if (centered) {
+          ctx.font = "11px sans-serif";
+          ctx.fillStyle = `rgba(${ink},0.45)`;
+          ctx.fillText("tap to see all rings", core.sx, core.sy + 40 * core.s + 31);
+        }
+      }
+      spot(centered ? null : "stardust", centerName, core.sx, core.sy + 40 * core.s + 16);
+      if (!centered) {
         ctx.font = "12px sans-serif";
         ctx.fillStyle = `rgba(${ink},${light ? 0.5 : 0.45})`;
         RINGS.forEach((ring, i) => {
@@ -139,8 +157,12 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
           const th = (i + 0.5) * TURNS;
           const r = 24 + 34 * th;
           const p = project(Math.cos(th) * r, Math.sin(th) * r, -8, w, h);
-          ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 16);
-          claim(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 16);
+          const text = RING_LABELS[ring].toUpperCase();
+          if (names) {
+            ctx.fillText(text, p.sx, p.sy + 16);
+            claim(text, p.sx, p.sy + 16);
+          }
+          spot(ring, text, p.sx, p.sy + 16);
         });
       }
 
@@ -304,7 +326,9 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
           if (d && !d.moved) {
             const { x, y } = local(ev);
             const e = at(x, y, ev.pointerType === "mouse" ? 14 : 24);
+            const ring = ringSpots.current.find((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
             if (e) onOpen(e);
+            else if (ring) setFocus(ring.ring === focus ? null : ring.ring);
           }
         }}
         onPointerLeave={() => setHover(null)}
@@ -327,7 +351,10 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
             Aa
           </button>
         )}
-        <button type="button" aria-label="Back to the start" title="Back to the start" onClick={() => Object.assign(cam.current, START)} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-sm hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+        <button type="button" aria-label="Back to the start" title="Back to the start" onClick={() => {
+            Object.assign(cam.current, START);
+            setFocus(null);
+          }} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-sm hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
           ⟲
         </button>
       </div>
