@@ -5,7 +5,7 @@ import { isCardType, isHaveNeed, parseSearch, type CardType, type HaveNeed, type
 // Stardust holds two things, and each one stands alone:
 //   a journal entry (private, only you) and a note (public, anyone).
 // Both have a title, a body, and a time frame. When the time is up the
-// entry is archived: out of sight, still findable in Search mine.
+// entry is archived: out of sight, still findable by searching "archived".
 
 export const KINDS = ["journal", "shared", "note"] as const;
 export type Kind = (typeof KINDS)[number];

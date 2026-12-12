@@ -6,10 +6,10 @@ import type { TimeFrame } from "@/lib/time-frames";
 import { CARD_TYPES, TYPE_HINTS, TYPE_LABELS, WHENS, WHEN_LABELS, type CardType, type When } from "@/lib/cards";
 import { LinkLists, MentionTextarea } from "./Mentions";
 import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
-import { HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
+import { THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
 import { Dot, EntryRow, FramePills, KIND_CHOICE, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
 import { SharedPanel } from "./SharedPanel";
-import { WHAT_LABELS } from "@/lib/cosmos-layout";
+import { signOut } from "@/app/login/actions";
 
 export type Go = {
   home: () => void;
@@ -340,6 +340,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
+const TYPE_PLURAL: Record<CardType, string> = { thought: "Thoughts", person: "People", place: "Places", event: "Events", org: "Orgs", resource: "Resources" };
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placeholder, hint }: { scope: "mine" | "public"; go: Go; initialQ: string; initial?: StartFilters; reloadKey: number; title: string; placeholder: string; hint?: string }) {
@@ -408,7 +409,7 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
         {scope === "mine" && <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />}
         {types.map((t) => (
           <Chip key={t} on={f.types.includes(t)} onClick={() => setF({ ...f, types: toggle(f.types, t) })}>
-            {WHAT_LABELS[t]}
+            {TYPE_PLURAL[t]}
           </Chip>
         ))}
         <Chip on={f.near} onClick={() => setF({ ...f, near: !f.near })}>
@@ -453,10 +454,6 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
       </ul>
     </Panel>
   );
-}
-
-export function MineList({ go, initialQ, initial, reloadKey }: { go: Go; initialQ: string; initial?: StartFilters; reloadKey: number }) {
-  return <SearchPanel scope="mine" go={go} initialQ={initialQ} initial={initial} reloadKey={reloadKey} title="Search mine" placeholder="Search your journal and notes" />;
 }
 
 export function NotesList({ go, initialQ, initial, reloadKey }: { go: Go; initialQ: string; initial?: StartFilters; reloadKey: number }) {
@@ -619,6 +616,9 @@ export function ProfileView({ go, flash, onName, onSettings }: { go: Go; flash: 
           <div className="flex items-center gap-4">
             <button type="button" onClick={save} className="rounded-full bg-[var(--foreground)] px-5 py-2 text-sm text-[var(--background)]">Save</button>
             <button type="button" onClick={onSettings} className="ml-auto text-sm text-[var(--muted)] hover:text-[var(--foreground)]">⚙ Settings</button>
+            <form action={signOut}>
+              <button type="submit" className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">Log out</button>
+            </form>
           </div>
         </>
       )}
@@ -640,7 +640,6 @@ export function SettingsView({ go }: { go: Go }) {
   return (
     <Panel onClose={go.home} title="Settings">
       {row("Look", "Light, dark, or whatever your phone or computer is set to.", <Pills options={THEMES} labels={THEME_LABELS} value={s.theme} onChange={(theme) => set({ theme })} label="Look" />)}
-      {row("Home screen", "What you see first: the four action cards, or your cosmos.", <Pills options={HOMES} labels={HOME_LABELS} value={s.home} onChange={(home) => set({ home })} label="Home screen" />)}
       {row("Ring names", "The five ring names on the cosmos. Card names always show.", <Pills options={["on", "off"] as const} labels={{ on: "On", off: "Off" }} value={s.labels ? "on" : "off"} onChange={(v) => set({ labels: v === "on" })} label="Ring names" />)}
       <p className="mt-auto text-xs text-[var(--muted)]">Settings stay in this browser. A phone and a computer each keep their own.</p>
     </Panel>

@@ -121,7 +121,7 @@ export const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "go",
-    description: "Show the home screen (the four cards) or the cosmos (their entries as stars on the spiral).",
+    description: "Close whatever is open and go back to their universe (their cards as stars). Home and cosmos are the same screen now.",
     input_schema: { type: "object", properties: { where: { type: "string", enum: ["home", "cosmos"] } }, required: ["where"] },
   },
 ];
