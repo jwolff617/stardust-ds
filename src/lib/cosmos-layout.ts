@@ -1,8 +1,8 @@
 // Where each star sits, and how bright it is. Pure math, no drawing.
 //
-// One galaxy. Three arms (journal, shared, note); along each arm, center out,
-// the five rings: Stardust, Family & friends, Community, Work & school, Home.
-// A star never moves. One meaning for color: who. One meaning for
+// One galaxy, one spiral arm. Along it, center out, the five rings:
+// Stardust, Family & friends, Community, Work & school, Home. A busy ring
+// gets a wider arm. A star never moves. One meaning for color: who. One meaning for
 // brightness: recent is bright (new writing, events coming up), older
 // settles. A card about to archive turns red and swells, like a dying star.
 // During a search, only matches light, and the best match is brightest.
@@ -13,8 +13,8 @@ export type P3 = { x: number; y: number; z: number };
 export type Star = P3 & { e: Entry; lit: boolean; glow: number; dying: number };
 export type Hits = Map<string, number> | null; // search: card id -> score
 
-export const TURNS = 1.6; // radians of arm per ring
-export const KIND_ARM = { journal: 0, shared: (2 * Math.PI) / 3, note: (4 * Math.PI) / 3 } as const;
+export const TURNS = 2.4; // radians of arm per ring
+export const armR = (theta: number) => 24 + 24 * theta; // distance from the center
 const HORIZON_H = 24 * 365 * 10;
 
 export function hash(s: string): number {
@@ -53,25 +53,24 @@ export function dying(e: Entry, now = Date.now()): number {
 }
 
 // Flat like a galaxy, with a little thickness. With a ring in focus, that
-// ring becomes the center and its stars spread along the whole arm.
-function place(e: Entry, focus: Ring | null): P3 {
+// ring becomes the center and its stars spread along the whole arm. The arm
+// is wider where a ring holds more stars, so a busy ring never piles up.
+function place(e: Entry, focus: Ring | null, crowd: number): P3 {
   const ring = RINGS.indexOf(e.ring);
-  const theta = focus ? (0.15 + hash(e.id) * (RINGS.length - 0.3)) * TURNS : (ring + 0.15 + hash(e.id) * 0.7) * TURNS;
-  const r = 24 + 34 * theta;
-  const spread = (hash(e.id + "s") - 0.5) * 18;
-  const arm = KIND_ARM[e.kind];
-  return { x: Math.cos(theta + arm) * r + spread, y: Math.sin(theta + arm) * r + spread, z: (hash(e.id + "z") - 0.5) * 14 };
+  const theta = focus ? (0.15 + hash(e.id) * (RINGS.length - 0.3)) * TURNS : (ring + 0.1 + hash(e.id) * 0.8) * TURNS;
+  const width = 14 + Math.min(46, 4 * Math.sqrt(crowd / (focus ? RINGS.length : 1)));
+  const r = armR(theta) + (hash(e.id + "s") - 0.5) * width;
+  return { x: Math.cos(theta) * r, y: Math.sin(theta) * r, z: (hash(e.id + "z") - 0.5) * 14 };
 }
 
 export function layout(entries: Entry[], hits: Hits = null, focus: Ring | null = null): Star[] {
   const top = hits ? Math.max(1, ...hits.values()) : 1;
-  return entries
-    .filter((e) => !e.archived && (!focus || e.ring === focus))
-    .map((e) => {
-      const lit = !hits || hits.has(e.id);
-      const glow = !lit ? 0 : hits ? 0.25 + 0.75 * ((hits.get(e.id) ?? 0) / top) : recency(e);
-      return { e, ...place(e, focus), lit, glow, dying: dying(e) };
-    });
+  const shown = entries.filter((e) => !e.archived && (!focus || e.ring === focus));
+  const crowd = new Map<Ring, number>();
+  for (const e of shown) crowd.set(e.ring, (crowd.get(e.ring) ?? 0) + 1);
+  return shown.map((e) => {
+    const lit = !hits || hits.has(e.id);
+    const glow = !lit ? 0 : hits ? 0.25 + 0.75 * ((hits.get(e.id) ?? 0) / top) : recency(e);
+    return { e, ...place(e, focus, crowd.get(e.ring) ?? 1), lit, glow, dying: dying(e) };
+  });
 }
-
-export const KINDS_IN_ORDER = ["journal", "shared", "note"] as const;

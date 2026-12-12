@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RINGS, RING_LABELS, type Entry, type Ring } from "@/lib/entries";
-import { KIND_ARM, KINDS_IN_ORDER, TURNS, layout, type Hits, type Star } from "@/lib/cosmos-layout";
+import { TURNS, armR, layout, type Hits, type Star } from "@/lib/cosmos-layout";
 
 // The universe: your cards as stars, filling the screen behind everything.
 // Still (no spin), so a star stays where you tap. Drag to turn, scroll or
@@ -105,19 +105,17 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
         ctx.fillRect(p.sx, p.sy, 1, 1);
       }
 
-      // Three arms, faint: journal, shared, note.
-      for (const k of KINDS_IN_ORDER) {
-        ctx.beginPath();
-        for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
-          const r = 24 + 34 * th;
-          const p = project(Math.cos(th + KIND_ARM[k]) * r, Math.sin(th + KIND_ARM[k]) * r, 0, w, h);
-          if (th === 0) ctx.moveTo(p.sx, p.sy);
-          else ctx.lineTo(p.sx, p.sy);
-        }
-        ctx.strokeStyle = `rgba(${RGB[k]},${(searching ? 0.08 : 0.16) * (light ? 1.6 : 1)})`;
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      // One arm, faint.
+      ctx.beginPath();
+      for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
+        const r = armR(th);
+        const p = project(Math.cos(th) * r, Math.sin(th) * r, 0, w, h);
+        if (th === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
       }
+      ctx.strokeStyle = `rgba(${ink},${(searching ? 0.07 : 0.14) * (light ? 1.4 : 1)})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
       // The center glow: Stardust.
       const core = project(0, 0, 0, w, h);
@@ -129,7 +127,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       ctx.arc(core.sx, core.sy, 40 * core.s, 0, Math.PI * 2);
       ctx.fill();
 
-      // Ring names along the journal arm, center out. Card names keep clear of them.
+      // Ring names along the arm, center out. Card names keep clear of them.
       ctx.textAlign = "center";
       const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
       const claim = (text: string, x: number, y: number) => {
@@ -161,7 +159,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
         RINGS.forEach((ring, i) => {
           if (i === 0) return;
           const th = (i + 0.5) * TURNS;
-          const r = 24 + 34 * th;
+          const r = armR(th);
           const p = project(Math.cos(th) * r, Math.sin(th) * r, -8, w, h);
           const text = RING_LABELS[ring].toUpperCase();
           if (names) {

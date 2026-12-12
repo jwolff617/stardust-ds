@@ -65,7 +65,10 @@ export function MentionTextarea({ value, onChange, placeholder, className, enabl
         }}
         onKeyDown={(e) => {
           if (!open) return;
-          if (e.key === "Escape") return setToken(null);
+          if (e.key === "Escape") {
+            e.preventDefault(); // closes the list, not the card
+            return setToken(null);
+          }
           if (!["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key)) return;
           e.preventDefault();
           if (e.key === "ArrowDown") setPick((p) => (p + 1) % matches.length);

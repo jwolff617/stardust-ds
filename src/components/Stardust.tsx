@@ -324,6 +324,19 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   }
 
   const open = view.v !== "none";
+  // Escape closes a card the way its × does, so your words save.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || !sheetRef.current) return;
+      const x = sheetRef.current.querySelector<HTMLButtonElement>('header button[aria-label="Close"]');
+      if (x) x.click();
+      else setView({ v: "none" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   const empty = isLoggedIn && mine !== null && mine.length === 0 && !q;
   return (
     <div className="min-h-screen text-[rgb(var(--sky-ink))]">
@@ -500,7 +513,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
 
       {/* A card or page: a clean sheet over the universe. */}
       {open && (
-        <div className="fixed inset-0 z-30 overflow-y-auto bg-[var(--sky-glass)] pb-40 pt-16 backdrop-blur-[2px]" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget)}>
+        <div ref={sheetRef} className="fixed inset-0 z-30 overflow-y-auto bg-[var(--sky-glass)] pb-40 pt-16 backdrop-blur-[2px]" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget)}>
           <div className="mx-auto w-full max-w-3xl px-3 sm:px-6" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget.parentElement!)}>
             <div className="rounded-xl bg-[var(--background)] text-[var(--foreground)] shadow-2xl">
               {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={saved} onDeleted={deleted} />}
