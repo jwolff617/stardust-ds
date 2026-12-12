@@ -21,12 +21,14 @@
 - Places: "Neighborhood, city" first (suggested from your earlier places), "Add an exact
   address" is a link. Pins come from "Find on map" (OpenStreetMap, asked from our server)
   or "Use where I am". Events also keep a "Where" (neighborhood).
-- Cosmos views (changed 2026-12-11 at Sage's call): one galaxy for every view. Three arms
-  (Journal, Shared, Note), rings center out, stars never move. A view only changes which
-  stars light up and what brightness means; the rest fade to dust. All: time to archive.
-  Places: nearness (to you with Near me, or to a tapped place). Time: events, how soon.
-  People: how often mentioned; tap a person to light their cards. Resources: needs brighter
-  than haves. Real map and calendar order live in search (Near me, Upcoming, This week).
+- Cosmos filters (changed 2026-12-11 at Sage's call): one galaxy, stars never move. The cosmos
+  asks the card's three questions: Who (tap Only me / Shared / Public in the legend), What
+  (All, Thoughts, People, Places, Events, Orgs, Resources) and Ring (tap a ring's name, or the
+  dropdown), plus a search (⌕). Matches light up, the rest fade to dust. What sets brightness:
+  time to archive, nearness, how soon, how often mentioned, needs over haves; a search makes it
+  match strength, and the top matches list under the galaxy. A "Showing … ✕" line clears it
+  all. The cosmos remembers your last choices. ⇄ Cards / ⇄ Cosmos sits in the same spot on both
+  screens. Cards shared with you sit on the Shared arm. Aa hides only the five ring names.
 - Shared cards: invite only people you've matched with. Members read and reply; only the
   owner edits. They show under Connections → Shared with you, and in Search mine.
 

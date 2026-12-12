@@ -6,9 +6,10 @@ import type { TimeFrame } from "@/lib/time-frames";
 import { CARD_TYPES, TYPE_HINTS, TYPE_LABELS, WHENS, WHEN_LABELS, type CardType, type When } from "@/lib/cards";
 import { LinkLists, MentionTextarea } from "./Mentions";
 import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
-import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
+import { HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
 import { Dot, EntryRow, FramePills, KIND_CHOICE, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
 import { SharedPanel } from "./SharedPanel";
+import { WHAT_LABELS } from "@/lib/cosmos-layout";
 
 export type Go = {
   home: () => void;
@@ -322,9 +323,9 @@ function NoteReader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; logg
 
 // ---- Search: one box, optional filters, ranked results ----
 
-type Filters = { types: CardType[]; rings: Ring[]; when: When; near: boolean };
+type Filters = { who: Kind[]; types: CardType[]; rings: Ring[]; when: When; near: boolean };
 export type StartFilters = Partial<Filters>;
-const NO_FILTERS: Filters = { types: [], rings: [], when: "open", near: false };
+const NO_FILTERS: Filters = { who: [], types: [], rings: [], when: "open", near: false };
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -384,7 +385,9 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
     };
   }, [q, f, spot, wantsNear, scope, reloadKey]);
 
-  const filtered = f.types.length + f.rings.length + (f.when !== "open" ? 1 : 0) + (f.near ? 1 : 0);
+  const filtered = f.who.length + f.types.length + f.rings.length + (f.when !== "open" ? 1 : 0) + (f.near ? 1 : 0);
+  // Who is about your own cards, so it filters what came back.
+  const shown = items && (f.who.length ? items.filter((e) => f.who.includes(e.kind)) : items);
   const types = scope === "public" ? CARD_TYPES.filter((t) => t !== "person") : CARD_TYPES;
   return (
     <Panel onClose={go.home} title={title}>
@@ -396,9 +399,16 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
         className="w-full rounded-full border border-[var(--line)] px-5 py-3 text-lg outline-none focus:border-[var(--foreground)]"
       />
       <div className="mt-3 flex flex-wrap items-center gap-1.5 px-1">
+        {scope === "mine" &&
+          KINDS.map((k) => (
+            <Chip key={k} on={f.who.includes(k)} onClick={() => setF({ ...f, who: toggle(f.who, k) })}>
+              {KIND_CHOICE[k]}
+            </Chip>
+          ))}
+        {scope === "mine" && <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />}
         {types.map((t) => (
           <Chip key={t} on={f.types.includes(t)} onClick={() => setF({ ...f, types: toggle(f.types, t) })}>
-            {TYPE_LABELS[t]}
+            {WHAT_LABELS[t]}
           </Chip>
         ))}
         <Chip on={f.near} onClick={() => setF({ ...f, near: !f.near })}>
@@ -435,10 +445,10 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
       <ul className="mt-3 flex flex-col">
         {items === null ? (
           <p className="px-3 text-sm text-[var(--muted)]">Looking...</p>
-        ) : items.length === 0 ? (
+        ) : shown!.length === 0 ? (
           <p className="px-3 text-sm text-[var(--muted)]">{q || filtered ? "Nothing matches. Try fewer words or filters." : scope === "mine" ? "Nothing yet. Write your first one." : "No notes yet."}</p>
         ) : (
-          items.map((e) => <EntryRow key={e.id} e={e} showAuthor={scope === "public"} km={e.why?.km ?? null} onOpen={() => go.open(e)} />)
+          shown!.map((e) => <EntryRow key={e.id} e={e} showAuthor={scope === "public"} km={e.why?.km ?? null} onOpen={() => go.open(e)} />)
         )}
       </ul>
     </Panel>
@@ -631,8 +641,7 @@ export function SettingsView({ go }: { go: Go }) {
     <Panel onClose={go.home} title="Settings">
       {row("Look", "Light, dark, or whatever your phone or computer is set to.", <Pills options={THEMES} labels={THEME_LABELS} value={s.theme} onChange={(theme) => set({ theme })} label="Look" />)}
       {row("Home screen", "What you see first: the four action cards, or your cosmos.", <Pills options={HOMES} labels={HOME_LABELS} value={s.home} onChange={(home) => set({ home })} label="Home screen" />)}
-      {row("Cosmos labels", "Names on the stars and rings. Off is calmer; hovering a star still shows it.", <Pills options={["on", "off"] as const} labels={{ on: "On", off: "Off" }} value={s.labels ? "on" : "off"} onChange={(v) => set({ labels: v === "on" })} label="Cosmos labels" />)}
-      {row("Cosmos opens on", "The view the cosmos starts with. You can switch any time.", <Pills options={COSMOS_VIEWS} labels={COSMOS_VIEW_LABELS} value={s.cosmosView} onChange={(cosmosView) => set({ cosmosView })} label="Cosmos opens on" />)}
+      {row("Ring names", "The five ring names on the cosmos. Card names always show.", <Pills options={["on", "off"] as const} labels={{ on: "On", off: "Off" }} value={s.labels ? "on" : "off"} onChange={(v) => set({ labels: v === "on" })} label="Ring names" />)}
       <p className="mt-auto text-xs text-[var(--muted)]">Settings stay in this browser. A phone and a computer each keep their own.</p>
     </Panel>
   );

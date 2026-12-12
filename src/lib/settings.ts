@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { NO_COSMOS_FILTERS, cleanFilters, type CosmosFilters } from "./cosmos-layout";
 
 // Your settings, saved in this browser. Theme keeps its own key so the
 // script in layout.tsx can set it before the page paints.
@@ -13,18 +14,8 @@ export const HOMES = ["actions", "cosmos"] as const;
 export type HomeScreen = (typeof HOMES)[number];
 export const HOME_LABELS: Record<HomeScreen, string> = { actions: "Actions", cosmos: "Cosmos" };
 
-export const COSMOS_VIEWS = ["spiral", "places", "time", "people", "resources"] as const;
-export type CosmosView = (typeof COSMOS_VIEWS)[number];
-export const COSMOS_VIEW_LABELS: Record<CosmosView, string> = {
-  spiral: "Spiral",
-  places: "Places",
-  time: "Time",
-  people: "People",
-  resources: "Resources",
-};
-
-export type Settings = { theme: Theme; home: HomeScreen; labels: boolean; cosmosView: CosmosView };
-export const DEFAULT_SETTINGS: Settings = { theme: "light", home: "actions", labels: true, cosmosView: "spiral" };
+export type Settings = { theme: Theme; home: HomeScreen; labels: boolean; cosmos: CosmosFilters };
+export const DEFAULT_SETTINGS: Settings = { theme: "light", home: "actions", labels: true, cosmos: NO_COSMOS_FILTERS };
 
 const KEY = "stardust.settings";
 const THEME_KEY = "stardust.theme";
@@ -38,7 +29,8 @@ function read(): Settings {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
     if (HOMES.includes(raw.home as HomeScreen)) s.home = raw.home as HomeScreen;
     if (typeof raw.labels === "boolean") s.labels = raw.labels;
-    if (COSMOS_VIEWS.includes(raw.cosmosView as CosmosView)) s.cosmosView = raw.cosmosView as CosmosView;
+    // The cosmos remembers your last Who, What and Ring.
+    s.cosmos = cleanFilters(raw.cosmos);
     const t = localStorage.getItem(THEME_KEY);
     if (THEMES.includes(t as Theme)) s = { ...s, theme: t as Theme };
   } catch {}

@@ -8,7 +8,7 @@ import type { CardType, When } from "@/lib/cards";
 import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
 import { KIND_COLOR, api } from "./shared";
-import { useSettings, type CosmosView } from "@/lib/settings";
+import { useSettings } from "@/lib/settings";
 import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go, type StartFilters } from "./Views";
 
 type View =
@@ -74,7 +74,6 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const [asked, setAsked] = useState(0);
   const [mine, setMine] = useState<Entry[]>([]);
   const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
-  const [cosmosView, setCosmosView] = useState<CosmosView | null>(null);
   const conversation = useRef<string | null>(null);
   const recog = useRef<SpeechLike | null>(null);
   const heard = useRef("");
@@ -106,7 +105,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   }, [isLoggedIn, reloadKey]);
   useEffect(() => {
     if (!isLoggedIn || !showCosmos) return;
-    api<Entry[]>("/api/entries?archived=open").then(setMine).catch(() => {});
+    api<Entry[]>("/api/entries?archived=open&shared=1").then(setMine).catch(() => {});
     api<{ from: string; to: string }[]>("/api/links").then(setLinks).catch(() => {});
   }, [isLoggedIn, showCosmos, reloadKey]);
 
@@ -253,6 +252,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-40 sm:px-8">
         {showActions && (
           <>
+            {isLoggedIn && <ScreenBar title="Cards" switchTo="Cosmos" onSwitch={() => setView({ v: "cosmos" })} />}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {CARDS.map((c) => (
                 <button
@@ -268,9 +268,11 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               ))}
             </div>
             <nav className="mt-6 flex justify-center gap-6 text-xs uppercase tracking-[0.2em] text-[var(--muted)]">
-              <button type="button" onClick={() => (isLoggedIn ? setView({ v: "cosmos" }) : needLogin())} className="hover:text-[var(--foreground)]">
-                ✦ Cosmos
-              </button>
+              {!isLoggedIn && (
+                <button type="button" onClick={needLogin} className="hover:text-[var(--foreground)]">
+                  ✦ Cosmos
+                </button>
+              )}
               <button type="button" onClick={() => (isLoggedIn ? setView({ v: "connections" }) : needLogin())} className="hover:text-[var(--foreground)]">
                 Connections{asked > 0 && <span className="ml-1 rounded-full bg-[var(--foreground)] px-1.5 text-[var(--background)]">{asked}</span>}
               </button>
@@ -292,24 +294,15 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
         {view.v === "settings" && <SettingsView go={go} />}
         {showCosmos && (
           <section>
-            <div className="mb-3 flex items-center">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.2em]">Your cosmos</h2>
-              <button
-                type="button"
-                onClick={() => (homeIsCosmos ? setView({ v: "actions" }) : go.home())}
-                aria-label={homeIsCosmos ? "Actions" : "Close"}
-                className="ml-auto px-2 text-xl leading-none text-[var(--muted)] hover:text-[var(--foreground)]"
-              >
-                {homeIsCosmos ? <span className="text-xs uppercase tracking-[0.2em]">Actions</span> : "×"}
-              </button>
-            </div>
+            <ScreenBar title="Your cosmos" switchTo="Cards" onSwitch={() => setView({ v: "actions" })} onClose={homeIsCosmos ? undefined : go.home} />
             <Cosmos
               entries={mine}
               onOpen={go.open}
               labels={settings.labels}
               links={links}
-              view={cosmosView ?? settings.cosmosView}
-              onView={setCosmosView}
+              filters={settings.cosmos}
+              onFilters={(cosmos) => setSettings({ cosmos })}
+              onSeeAll={(q) => setView({ v: "mine", q })}
               onToggleLabels={() => setSettings({ labels: !settings.labels })}
               actions={
                 <div className="flex max-w-full gap-1.5 overflow-x-auto text-[11px] [scrollbar-width:none] sm:flex-wrap sm:justify-center">
@@ -378,6 +371,31 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       </footer>
 
       {dict !== "closed" && <DictionaryPopup minimized={dict === "min"} onMinimize={() => setDict("min")} onRestore={() => setDict("open")} onClose={() => setDict("closed")} />}
+    </div>
+  );
+}
+
+// The top of the Cards and Cosmos screens: the same ⇄ in the same spot on
+// both, so flipping between them is one tap each way. × goes home when home
+// is the other screen.
+function ScreenBar({ title, switchTo, onSwitch, onClose }: { title: string; switchTo: string; onSwitch: () => void; onClose?: () => void }) {
+  return (
+    <div className="mb-3 flex items-center gap-1">
+      <h2 className="text-sm font-semibold uppercase tracking-[0.2em]">{title}</h2>
+      <button
+        type="button"
+        onClick={onSwitch}
+        aria-label={`Switch to ${switchTo}`}
+        title={`Switch to ${switchTo}`}
+        className="ml-auto flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)] hover:border-[var(--foreground)] hover:text-[var(--foreground)]"
+      >
+        <span className="text-base leading-none">⇄</span> {switchTo}
+      </button>
+      {onClose && (
+        <button type="button" onClick={onClose} aria-label="Close" className="px-2 text-xl leading-none text-[var(--muted)] hover:text-[var(--foreground)]">
+          ×
+        </button>
+      )}
     </div>
   );
 }
