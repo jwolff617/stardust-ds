@@ -48,10 +48,11 @@ export async function POST(request: Request) {
   let open = "";
   if (typeof b.openId === "string") {
     const e = await getEntry(supabase, userId, b.openId);
-    if (e) open = e.mine ? `their ${e.kind} "${e.title}" (${e.ring}, ${e.timeFrame})${e.archived ? ", archived" : ""}` : `${e.author?.name}'s public note "${e.title}" (not theirs; read only)`;
+    if (e) open = e.mine ? `their ${e.kind} "${e.title}" (${e.type}, ${e.ring}, ${e.timeFrame})${e.archived ? ", archived" : ""}` : `${e.author?.name}'s public note "${e.title}" (not theirs; read only)`;
   }
-  const today = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", year: "numeric", month: "long", day: "numeric" }).format(new Date());
-  const system = await buildPrompt(supabase, { name: nameOf(profile?.display_name), today, open });
+  const today = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date());
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value.replace("GMT", "") || "+00:00";
+  const system = await buildPrompt(supabase, { name: nameOf(profile?.display_name), today, zone: `${timeZone}, UTC${offset}`, open });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

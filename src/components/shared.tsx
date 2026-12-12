@@ -4,10 +4,11 @@ import type { Entry, Kind, Ring } from "@/lib/entries";
 import { RING_LABELS, RINGS } from "@/lib/entries";
 import { TIME_FRAMES, TIME_FRAME_LABELS, type TimeFrame } from "@/lib/time-frames";
 
-// Two colors: journal (you, private) and note (other, public).
-export const KIND_COLOR: Record<Kind, string> = { journal: "#b7791f", note: "#2b6cb0" };
-export const KIND_LABEL: Record<Kind, string> = { journal: "Journal", note: "Note" };
-export const KIND_WHO: Record<Kind, string> = { journal: "Private · only you", note: "Public · anyone" };
+// Three colors: journal (you, private), shared (us), note (other, public).
+export const KIND_COLOR: Record<Kind, string> = { journal: "#b7791f", shared: "#7c5cc4", note: "#2b6cb0" };
+export const KIND_LABEL: Record<Kind, string> = { journal: "Journal", shared: "Shared card", note: "Note" };
+export const KIND_WHO: Record<Kind, string> = { journal: "Private · only you", shared: "Shared · you and who you invite", note: "Public · anyone" };
+export const KIND_CHOICE: Record<Kind, string> = { journal: "Only me", shared: "Shared", note: "Public" };
 
 export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
@@ -32,6 +33,34 @@ export function timeLeft(e: Pick<Entry, "expiresAt" | "archived">): string {
   const mo = d / 30.4;
   if (mo < 24) return `Archives in ${Math.round(mo)} months`;
   return `Archives in ${Math.round(mo / 12)} years`;
+}
+
+// "Sat, Dec 14, 7:00 PM" in the reader's own time.
+export function when(iso: string, withTime = true): string {
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }), ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}) });
+}
+
+// One short line that says what a card is: "Event · Sat, Dec 14, 7:00 PM".
+export function cardLine(e: Entry): string {
+  switch (e.type) {
+    case "place":
+      return ["Place", e.placeArea, e.placeAddress].filter(Boolean).join(" · ");
+    case "event": {
+      if (!e.startsAt) return "Event";
+      const over = new Date(e.endsAt ?? e.startsAt).getTime() < Date.now();
+      return `Event · ${when(e.startsAt)}${e.placeArea ? ` · ${e.placeArea}` : ""}${over ? " · over" : ""}`;
+    }
+    case "resource":
+      return `Resource · ${e.haveNeed === "need" ? "Needs" : "Has"}`;
+    case "org":
+      return e.link ? `Org · ${new URL(e.link).hostname.replace(/^www\./, "")}` : "Org";
+    case "person":
+      return "Person";
+    default:
+      return "";
+  }
 }
 
 export function Dot({ kind, size = 8 }: { kind: Kind; size?: number }) {
@@ -77,7 +106,7 @@ export function Panel({ title, onClose, children, accent }: { title: React.React
   );
 }
 
-export function EntryRow({ e, onOpen, showAuthor }: { e: Entry; onOpen: () => void; showAuthor?: boolean }) {
+export function EntryRow({ e, onOpen, showAuthor, km }: { e: Entry; onOpen: () => void; showAuthor?: boolean; km?: number | null }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-[var(--soft)] ${e.archived ? "opacity-50" : ""}`}>
@@ -86,12 +115,13 @@ export function EntryRow({ e, onOpen, showAuthor }: { e: Entry; onOpen: () => vo
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{e.title}</span>
+          {e.type !== "thought" && <span className="block truncate text-xs text-[var(--muted)]">{cardLine(e)}</span>}
           <span className="block truncate text-sm text-[var(--muted)]">{e.body.split("\n")[0] || " "}</span>
         </span>
         <span className="shrink-0 text-right text-[11px] uppercase tracking-wider text-[var(--muted)]">
-          {showAuthor ? e.author?.name : RING_LABELS[e.ring].split(" ")[0]}
+          {showAuthor || (e.mine === false && e.kind === "shared") ? e.author?.name : RING_LABELS[e.ring].split(" ")[0]}
           <br />
-          {e.archived ? "archived" : e.timeFrame}
+          {km != null ? `${km < 1 ? "<1" : Math.round(km)} km` : e.archived ? "archived" : e.timeFrame}
         </span>
       </button>
     </li>

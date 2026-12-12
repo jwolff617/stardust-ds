@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
-import type { Entry, Kind } from "@/lib/entries";
+import type { Entry, Kind, Ring } from "@/lib/entries";
+import type { CardType, When } from "@/lib/cards";
 import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
 import { KIND_COLOR, api } from "./shared";
-import { useSettings } from "@/lib/settings";
-import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go } from "./Views";
+import { useSettings, type CosmosView } from "@/lib/settings";
+import { ConnectionsView, Editor, MineList, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go, type StartFilters } from "./Views";
 
 type View =
   | { v: "home" }
@@ -16,8 +17,8 @@ type View =
   | { v: "settings" }
   | { v: "edit"; kind: Kind; entry?: Entry; key: number }
   | { v: "read"; entry: Entry }
-  | { v: "mine"; q: string }
-  | { v: "notes"; q: string }
+  | { v: "mine"; q: string; f?: StartFilters }
+  | { v: "notes"; q: string; f?: StartFilters }
   | { v: "person"; id: string }
   | { v: "connections" }
   | { v: "profile" }
@@ -25,7 +26,7 @@ type View =
 
 type Directive =
   | { type: "open"; entry: Entry }
-  | { type: "list"; title: string; scope: "mine" | "notes"; q: string }
+  | { type: "list"; title: string; scope: "mine" | "notes"; q: string; types?: CardType[] | null; rings?: Ring[] | null; when?: When }
   | { type: "person"; id: string }
   | { type: "home" }
   | { type: "cosmos" };
@@ -52,7 +53,7 @@ function speech(): (new () => SpeechLike) | undefined {
 const CARDS: { key: string; title: string; line: string; color?: string }[] = [
   { key: "journal", title: "New journal", line: "Private. Only you.", color: KIND_COLOR.journal },
   { key: "note", title: "New note", line: "Public. For anyone.", color: KIND_COLOR.note },
-  { key: "mine", title: "Search mine", line: "Your journal and notes." },
+  { key: "mine", title: "Search mine", line: "Your cards, and ones shared with you." },
   { key: "people", title: "Find people", line: "Read what others write." },
 ];
 
@@ -72,6 +73,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const [reloadKey, setReloadKey] = useState(0);
   const [asked, setAsked] = useState(0);
   const [mine, setMine] = useState<Entry[]>([]);
+  const [links, setLinks] = useState<{ from: string; to: string }[]>([]);
+  const [cosmosView, setCosmosView] = useState<CosmosView | null>(null);
   const conversation = useRef<string | null>(null);
   const recog = useRef<SpeechLike | null>(null);
   const heard = useRef("");
@@ -104,6 +107,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   useEffect(() => {
     if (!isLoggedIn || !showCosmos) return;
     api<Entry[]>("/api/entries?archived=open").then(setMine).catch(() => {});
+    api<{ from: string; to: string }[]>("/api/links").then(setLinks).catch(() => {});
   }, [isLoggedIn, showCosmos, reloadKey]);
 
   const openCard = (key: string) => {
@@ -115,7 +119,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
 
   function applyDirective(d: Directive) {
     if (d.type === "open") go.open(d.entry);
-    else if (d.type === "list") setView({ v: d.scope, q: d.q });
+    else if (d.type === "list") setView({ v: d.scope, q: d.q, f: { types: d.types ?? [], rings: d.rings ?? [], when: d.when ?? "open" }, key: Date.now() } as View);
     else if (d.type === "person") setView({ v: "person", id: d.id });
     else if (d.type === "cosmos") setView({ v: "cosmos" });
     else setView({ v: "home" });
@@ -280,8 +284,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
         )}
         {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={() => setReloadKey((k) => k + 1)} />}
         {view.v === "read" && <Reader entry={view.entry} go={go} loggedIn={isLoggedIn} flash={flash} />}
-        {view.v === "mine" && <MineList go={go} initialQ={view.q} reloadKey={reloadKey} />}
-        {view.v === "notes" && <NotesList go={go} initialQ={view.q} reloadKey={reloadKey} />}
+        {view.v === "mine" && <MineList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
+        {view.v === "notes" && <NotesList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
         {view.v === "person" && <PersonView key={view.id} id={view.id} go={go} loggedIn={isLoggedIn} flash={flash} />}
         {view.v === "connections" && <ConnectionsView go={go} onCount={setAsked} />}
         {view.v === "profile" && <ProfileView go={go} flash={flash} onName={setName} onSettings={() => setView({ v: "settings" })} />}
@@ -303,20 +307,30 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               entries={mine}
               onOpen={go.open}
               labels={settings.labels}
+              links={links}
+              view={cosmosView ?? settings.cosmosView}
+              onView={setCosmosView}
               onToggleLabels={() => setSettings({ labels: !settings.labels })}
               actions={
-                <div className="flex flex-wrap justify-center gap-1.5 text-[11px]">
+                <div className="flex max-w-full gap-1.5 overflow-x-auto text-[11px] [scrollbar-width:none] sm:flex-wrap sm:justify-center">
                   {CARDS.map((c) => (
                     <button
                       key={c.key}
                       type="button"
                       onClick={() => openCard(c.key)}
-                      className="rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
+                      className="shrink-0 rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
                       style={c.color ? { borderColor: c.color } : undefined}
                     >
                       {c.title}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setView({ v: "connections" })}
+                    className="shrink-0 rounded-full border border-white/25 bg-black/60 px-3 py-1.5 text-white/85 hover:border-white/60 hover:text-white"
+                  >
+                    Connections{asked > 0 && <span className="ml-1 rounded-full bg-white px-1.5 text-black">{asked}</span>}
+                  </button>
                 </div>
               }
             />

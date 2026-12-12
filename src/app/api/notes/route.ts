@@ -1,9 +1,9 @@
 import { session } from "@/lib/api";
-import { searchNotes } from "@/lib/entries";
+import { searchCards } from "@/lib/entries";
+import { searchFromUrl } from "@/lib/search-params";
 
-// Everyone's public notes. Open to anyone, signed in or not.
+// Everyone's public notes, ranked. Open to anyone, signed in or not.
 export async function GET(request: Request) {
   const { supabase, userId } = await session();
-  const q = new URL(request.url).searchParams.get("q") ?? "";
-  return Response.json(await searchNotes(supabase, userId, q));
+  return Response.json(await searchCards(supabase, userId, searchFromUrl(request.url, "public")));
 }

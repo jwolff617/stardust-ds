@@ -1,10 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FRAME, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring } from "@/lib/entries";
+import { DEFAULT_FRAME, KINDS, RINGS, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring, type Scored } from "@/lib/entries";
 import type { TimeFrame } from "@/lib/time-frames";
+import { CARD_TYPES, TYPE_HINTS, TYPE_LABELS, WHENS, WHEN_LABELS, type CardType, type When } from "@/lib/cards";
+import { LinkLists, MentionTextarea } from "./Mentions";
+import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
 import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, HOMES, HOME_LABELS, THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
-import { Dot, EntryRow, FramePills, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft } from "./shared";
+import { Dot, EntryRow, FramePills, KIND_CHOICE, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
+import { SharedPanel } from "./SharedPanel";
 
 export type Go = {
   home: () => void;
@@ -16,8 +20,19 @@ export type Go = {
 
 // ---- Write or edit one entry ----
 
-export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: Kind; entry?: Entry; go: Go; onSaved: (e: Entry) => void; flash: (t: string) => void }) {
-  const [kind, setKind] = useState<Kind>(entry?.kind ?? startKind);
+export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }: { kind: Kind; entry?: Entry; go: Go; onSaved: (e: Entry) => void; flash: (t: string) => void; startType?: CardType }) {
+  const [kind, setKind] = useState<Kind>(entry?.kind ?? (startType === "person" ? "journal" : startKind));
+  const [type, setTypeRaw] = useState<CardType>(entry?.type ?? startType ?? "thought");
+  const [fields, setFieldsState] = useState<Fields>(() => fieldsOf(entry));
+  const setFields = useCallback((patch: Partial<Fields>) => setFieldsState((f) => ({ ...f, ...patch })), []);
+  // A person card is never public: picking Person makes it a journal.
+  const setType = (t: CardType) => {
+    setTypeRaw(t);
+    if (t === "person" && kind === "note") {
+      setKind("journal");
+      flash("A person card stays private, so this is a journal now.");
+    }
+  };
   const [title, setTitle] = useState(entry?.title ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
   const [ring, setRing] = useState<Ring>(entry?.ring ?? "stardust");
@@ -30,7 +45,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
 
   const dirty = !saved
     ? Boolean(title.trim() || body.trim())
-    : title !== saved.title || body !== saved.body || ring !== saved.ring || frame !== saved.timeFrame || kind !== saved.kind;
+    : title !== saved.title || body !== saved.body || ring !== saved.ring || frame !== saved.timeFrame || kind !== saved.kind || type !== saved.type || !sameFields(type, fields, saved);
 
   useEffect(() => {
     if (!entry) titleRef.current?.focus();
@@ -46,10 +61,11 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
     setError("");
     try {
       const e = saved
-        ? await api<Entry>(`/api/entries/${saved.id}`, { method: "PATCH", body: JSON.stringify({ title, body, ring, timeFrame: frame, kind }) })
-        : await api<Entry>("/api/entries", { method: "POST", body: JSON.stringify({ kind, title, body, ring, timeFrame: frame }) });
+        ? await api<Entry>(`/api/entries/${saved.id}`, { method: "PATCH", body: JSON.stringify({ title, body, ring, timeFrame: frame, kind, ...payloadOf(type, fields) }) })
+        : await api<Entry>("/api/entries", { method: "POST", body: JSON.stringify({ kind, title, body, ring, timeFrame: frame, ...payloadOf(type, fields) }) });
       setSaved(e);
       setTitle(e.title);
+      setFieldsState(fieldsOf(e));
       onSaved(e);
       flash("Saved.");
       return true;
@@ -59,7 +75,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
     } finally {
       setBusy(false);
     }
-  }, [saved, title, body, ring, frame, kind, onSaved, flash]);
+  }, [saved, title, body, ring, frame, kind, type, fields, onSaved, flash]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -118,17 +134,43 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
         ref={titleRef}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        placeholder="Title"
+        placeholder={type === "person" ? "Their name" : type === "place" ? "The place's name" : type === "event" ? "What's happening" : type === "org" ? "The group's name" : type === "resource" ? (fields.haveNeed === "need" ? "What you need" : "What you have") : "Title"}
         maxLength={120}
         className="w-full border-b border-[var(--line)] pb-2 text-2xl font-semibold outline-none placeholder:text-[var(--line)]"
       />
-      <textarea
+      <div className="mt-3 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="What it is">
+        {CARD_TYPES.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={type === t}
+            onClick={() => setType(t)}
+            className={`rounded-full px-2.5 py-0.5 text-xs transition ${type === t ? "bg-[var(--foreground)] text-[var(--background)]" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}
+          >
+            {TYPE_LABELS[t]}
+          </button>
+        ))}
+        {type !== "thought" && <span className="ml-1 text-xs text-[var(--muted)]">{TYPE_HINTS[type]}</span>}
+      </div>
+      {type !== "thought" && type !== "person" && (
+        <div className="mt-3">
+          <CardFieldsEditor type={type} kind={kind} f={fields} set={setFields} />
+        </div>
+      )}
+      <MentionTextarea
+        enabled
         value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder={kind === "journal" ? "What's on your mind?" : "What do you want to share?"}
-        className="mt-4 min-h-[16rem] w-full flex-1 resize-y text-base leading-relaxed outline-none placeholder:text-[var(--muted)]"
+        onChange={setBody}
+        placeholder={kind === "journal" ? "What's on your mind? Type @ to mention someone or somewhere." : kind === "shared" ? "What's this for? The people you invite will see it." : "What do you want to share?"}
+        className="mt-4 min-h-[12rem] w-full flex-1 resize-y bg-transparent text-base leading-relaxed outline-none placeholder:text-[var(--muted)]"
       />
       <div className="mt-4 flex flex-col gap-3 border-t border-[var(--line)] pt-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="w-12 text-[11px] uppercase tracking-wider text-[var(--muted)]">Who</span>
+          <Pills options={type === "person" ? KINDS.filter((k) => k !== "note") : KINDS} labels={KIND_CHOICE} value={kind} onChange={setKind} label="Who sees it" />
+          {type === "person" && <span className="text-xs text-[var(--muted)]">A person card is never public.</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="w-12 text-[11px] uppercase tracking-wider text-[var(--muted)]">Ring</span>
           <RingPills value={ring} onChange={setRing} />
@@ -139,6 +181,9 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
           {saved && <span className="text-xs text-[var(--muted)]">{timeLeft(saved)}</span>}
         </div>
       </div>
+      {saved && <LinkLists entry={saved} onOpen={go.open} version={saved.updatedAt} />}
+      {saved && saved.kind === "shared" && kind === "shared" && <SharedPanel entry={saved} flash={flash} />}
+      {kind === "shared" && (!saved || saved.kind !== "shared") && <p className="mt-3 text-xs text-[var(--muted)]">Save, then invite people you&apos;ve matched with. They can read it and reply.</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <button
@@ -149,9 +194,6 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
           style={{ background: KIND_COLOR[kind] }}
         >
           {busy ? "Saving..." : saved && !dirty ? "Saved" : "Save"}
-        </button>
-        <button type="button" onClick={() => setKind(kind === "journal" ? "note" : "journal")} className="rounded-full border border-[var(--line)] px-4 py-2 text-[var(--muted)] hover:text-[var(--foreground)]">
-          Make it {kind === "journal" ? "a public note" : "a private journal"}
         </button>
         {saved && (
           <>
@@ -180,9 +222,60 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash }: { kind: K
   );
 }
 
+// ---- A card's own facts: when, where, have or need, a link ----
+
+export function CardFacts({ e }: { e: Entry }) {
+  const rows: [string, React.ReactNode][] = [];
+  if (e.type === "event" && e.startsAt) rows.push(["When", e.endsAt ? `${when(e.startsAt)} to ${when(e.endsAt)}` : when(e.startsAt)]);
+  if ((e.type === "place" || e.type === "event") && (e.placeArea || e.placeAddress)) rows.push(["Where", [e.placeArea, e.placeAddress].filter(Boolean).join(" · ")]);
+  if (e.type === "resource") rows.push(["Resource", e.haveNeed === "need" ? "Needs this" : "Has this to give"]);
+  if (e.link)
+    rows.push([
+      "Link",
+      <a key="l" href={e.link} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2">
+        {e.link.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+      </a>,
+    ]);
+  if (rows.length === 0) return null;
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-[11px] uppercase tracking-wider text-[var(--muted)] leading-5">{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // ---- Read someone's public note ----
 
-export function Reader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
+export function Reader(props: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
+  return props.entry.kind === "shared" ? <SharedReader {...props} /> : <NoteReader {...props} />;
+}
+
+// ---- A card a match shared with you ----
+
+function SharedReader({ entry, go, flash }: { entry: Entry; go: Go; flash: (t: string) => void }) {
+  return (
+    <Panel accent={KIND_COLOR.shared} onClose={go.home} title={<span className="flex items-center gap-2"><Dot kind="shared" /> {entry.type === "thought" ? "Shared" : `${TYPE_LABELS[entry.type]} · shared`}</span>}>
+      <h3 className="text-2xl font-semibold">{entry.title}</h3>
+      <p className="mt-1 text-sm text-[var(--muted)]">
+        by{" "}
+        <button type="button" onClick={() => entry.author && go.person(entry.author.id)} className="underline underline-offset-2 hover:text-[var(--foreground)]">
+          {entry.author?.name}
+        </button>{" "}
+        · {RING_LABELS[entry.ring]} · {timeLeft(entry)}
+      </p>
+      <CardFacts e={entry} />
+      <div className="mt-5 whitespace-pre-wrap leading-relaxed">{entry.body}</div>
+      <SharedPanel entry={entry} flash={flash} onLeft={go.home} />
+    </Panel>
+  );
+}
+
+function NoteReader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("");
   async function report() {
@@ -195,7 +288,7 @@ export function Reader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; l
     }
   }
   return (
-    <Panel accent={KIND_COLOR.note} onClose={go.home} title={<span className="flex items-center gap-2"><Dot kind="note" /> Note</span>}>
+    <Panel accent={KIND_COLOR.note} onClose={go.home} title={<span className="flex items-center gap-2"><Dot kind="note" /> {entry.type === "thought" ? "Note" : `${TYPE_LABELS[entry.type]} · note`}</span>}>
       <h3 className="text-2xl font-semibold">{entry.title}</h3>
       <p className="mt-1 text-sm text-[var(--muted)]">
         by{" "}
@@ -204,6 +297,7 @@ export function Reader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; l
         </button>{" "}
         · {RING_LABELS[entry.ring]} · {timeLeft(entry)}
       </p>
+      <CardFacts e={entry} />
       <div className="mt-5 flex-1 whitespace-pre-wrap leading-relaxed">{entry.body}</div>
       {loggedIn && !entry.mine && (
         <div className="mt-6 border-t border-[var(--line)] pt-3 text-sm text-[var(--muted)]">
@@ -226,68 +320,147 @@ export function Reader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; l
   );
 }
 
-// ---- A search box over a list ----
+// ---- Search: one box, optional filters, ranked results ----
 
-function useSearch<T>(load: (q: string) => Promise<T[]>, initial: string, reloadKey: number) {
-  const [q, setQ] = useState(initial);
-  const [items, setItems] = useState<T[] | null>(null);
+type Filters = { types: CardType[]; rings: Ring[]; when: When; near: boolean };
+export type StartFilters = Partial<Filters>;
+const NO_FILTERS: Filters = { types: [], rings: [], when: "open", near: false };
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`rounded-full border px-2.5 py-0.5 text-xs transition ${on ? "border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--foreground)] hover:text-[var(--foreground)]"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placeholder, hint }: { scope: "mine" | "public"; go: Go; initialQ: string; initial?: StartFilters; reloadKey: number; title: string; placeholder: string; hint?: string }) {
+  const [q, setQ] = useState(initialQ);
+  const [f, setF] = useState<Filters>({ ...NO_FILTERS, ...initial });
+  const [more, setMore] = useState(Boolean(initial?.rings?.length || (initial?.when && initial.when !== "open")));
+  const [spot, setSpot] = useState<{ lat: number; lng: number } | null>(null);
+  const [note, setNote] = useState("");
+  const [items, setItems] = useState<Scored[] | null>(null);
+
+  // "Near me" in the words or the chip: ask the browser once.
+  const wantsNear = f.near || /\b(near me|nearby|close by|around me|near here)\b/i.test(q);
+  useEffect(() => {
+    if (!wantsNear || spot) return;
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (p) => setSpot({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => setNote("Location is off for this site, so nearness can't count."),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+    );
+  }, [wantsNear, spot]);
+
   useEffect(() => {
     let live = true;
+    const p = new URLSearchParams();
+    if (q.trim()) p.set("q", q.trim());
+    if (f.types.length) p.set("type", f.types.join(","));
+    if (f.rings.length) p.set("ring", f.rings.join(","));
+    if (f.when !== "open") p.set("when", f.when);
+    if (wantsNear && spot) {
+      p.set("lat", spot.lat.toFixed(4));
+      p.set("lng", spot.lng.toFixed(4));
+    }
+    // Mine always goes through ranked search, so cards shared with you are in it too.
+    if (scope === "mine" && !p.has("when")) p.set("when", "open");
+    const url = (scope === "mine" ? "/api/entries" : "/api/notes") + (p.toString() ? `?${p}` : "");
     const t = setTimeout(() => {
-      load(q).then((r) => live && setItems(r)).catch(() => live && setItems([]));
+      api<Scored[]>(url).then((r) => live && setItems(r)).catch(() => live && setItems([]));
     }, 200);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [q, load, reloadKey]);
-  return { q, setQ, items };
-}
+  }, [q, f, spot, wantsNear, scope, reloadKey]);
 
-function SearchBox({ q, setQ, placeholder }: { q: string; setQ: (q: string) => void; placeholder: string }) {
+  const filtered = f.types.length + f.rings.length + (f.when !== "open" ? 1 : 0) + (f.near ? 1 : 0);
+  const types = scope === "public" ? CARD_TYPES.filter((t) => t !== "person") : CARD_TYPES;
   return (
-    <input
-      autoFocus
-      value={q}
-      onChange={(e) => setQ(e.target.value)}
-      placeholder={placeholder}
-      className="w-full rounded-full border border-[var(--line)] px-5 py-3 text-lg outline-none focus:border-[var(--foreground)]"
-    />
-  );
-}
-
-export function MineList({ go, initialQ, reloadKey }: { go: Go; initialQ: string; reloadKey: number }) {
-  const [archived, setArchived] = useState(false);
-  const load = useCallback((q: string) => api<Entry[]>(`/api/entries?archived=${archived ? "all" : "open"}&q=${encodeURIComponent(q)}`), [archived]);
-  const { q, setQ, items } = useSearch(load, initialQ, reloadKey);
-  return (
-    <Panel onClose={go.home} title="Search mine">
-      <SearchBox q={q} setQ={setQ} placeholder="Search your journal and notes" />
-      <div className="mt-3 flex items-center gap-4 px-2 text-xs text-[var(--muted)]">
-        <span className="flex items-center gap-1.5"><Dot kind="journal" /> Journal</span>
-        <span className="flex items-center gap-1.5"><Dot kind="note" /> Note</span>
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Include archived
-        </label>
+    <Panel onClose={go.home} title={title}>
+      <input
+        autoFocus
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-full border border-[var(--line)] px-5 py-3 text-lg outline-none focus:border-[var(--foreground)]"
+      />
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 px-1">
+        {types.map((t) => (
+          <Chip key={t} on={f.types.includes(t)} onClick={() => setF({ ...f, types: toggle(f.types, t) })}>
+            {TYPE_LABELS[t]}
+          </Chip>
+        ))}
+        <Chip on={f.near} onClick={() => setF({ ...f, near: !f.near })}>
+          Near me
+        </Chip>
+        <button type="button" onClick={() => setMore(!more)} className="ml-1 text-xs text-[var(--muted)] underline underline-offset-2 hover:text-[var(--foreground)]">
+          {more ? "Fewer" : "Rings, time"}
+        </button>
+        {filtered > 0 && (
+          <button type="button" onClick={() => setF(NO_FILTERS)} className="ml-auto text-xs text-[var(--muted)] hover:text-[var(--foreground)]">
+            Clear ({filtered})
+          </button>
+        )}
       </div>
+      {more && (
+        <div className="mt-2 flex flex-col gap-2 px-1">
+          <div className="flex flex-wrap gap-1.5">
+            {RINGS.map((r) => (
+              <Chip key={r} on={f.rings.includes(r)} onClick={() => setF({ ...f, rings: toggle(f.rings, r) })}>
+                {RING_LABELS[r]}
+              </Chip>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(scope === "mine" ? WHENS : WHENS.filter((w) => w !== "archived" && w !== "all")).map((w) => (
+              <Chip key={w} on={f.when === w} onClick={() => setF({ ...f, when: w })}>
+                {WHEN_LABELS[w]}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      )}
+      {(hint || note) && <p className="mt-3 px-2 text-xs text-[var(--muted)]">{note || hint}</p>}
       <ul className="mt-3 flex flex-col">
-        {items === null ? <p className="px-3 text-sm text-[var(--muted)]">Looking...</p> : items.length === 0 ? <p className="px-3 text-sm text-[var(--muted)]">{q ? "Nothing matches." : "Nothing yet. Write your first one."}</p> : items.map((e) => <EntryRow key={e.id} e={e} onOpen={() => go.open(e)} />)}
+        {items === null ? (
+          <p className="px-3 text-sm text-[var(--muted)]">Looking...</p>
+        ) : items.length === 0 ? (
+          <p className="px-3 text-sm text-[var(--muted)]">{q || filtered ? "Nothing matches. Try fewer words or filters." : scope === "mine" ? "Nothing yet. Write your first one." : "No notes yet."}</p>
+        ) : (
+          items.map((e) => <EntryRow key={e.id} e={e} showAuthor={scope === "public"} km={e.why?.km ?? null} onOpen={() => go.open(e)} />)
+        )}
       </ul>
     </Panel>
   );
 }
 
-export function NotesList({ go, initialQ, reloadKey }: { go: Go; initialQ: string; reloadKey: number }) {
-  const load = useCallback((q: string) => api<Entry[]>(`/api/notes?q=${encodeURIComponent(q)}`), []);
-  const { q, setQ, items } = useSearch(load, initialQ, reloadKey);
+export function MineList({ go, initialQ, initial, reloadKey }: { go: Go; initialQ: string; initial?: StartFilters; reloadKey: number }) {
+  return <SearchPanel scope="mine" go={go} initialQ={initialQ} initial={initial} reloadKey={reloadKey} title="Search mine" placeholder="Search your journal and notes" />;
+}
+
+export function NotesList({ go, initialQ, initial, reloadKey }: { go: Go; initialQ: string; initial?: StartFilters; reloadKey: number }) {
   return (
-    <Panel onClose={go.home} title="Find people">
-      <SearchBox q={q} setQ={setQ} placeholder="What are people writing about?" />
-      <p className="mt-3 px-2 text-xs text-[var(--muted)]">Everyone&apos;s public notes. Open one, then tap the name to see that person.</p>
-      <ul className="mt-3 flex flex-col">
-        {items === null ? <p className="px-3 text-sm text-[var(--muted)]">Looking...</p> : items.length === 0 ? <p className="px-3 text-sm text-[var(--muted)]">No notes match yet.</p> : items.map((e) => <EntryRow key={e.id} e={e} showAuthor onOpen={() => go.open(e)} />)}
-      </ul>
-    </Panel>
+    <SearchPanel
+      scope="public"
+      go={go}
+      initialQ={initialQ}
+      initial={initial}
+      reloadKey={reloadKey}
+      title="Find people"
+      placeholder="What are people writing about?"
+      hint="Everyone's public notes, best match first. Open one, then tap the name to see that person."
+    />
   );
 }
 
@@ -376,7 +549,7 @@ export function ConnectionsView({ go, onCount }: { go: Go; onCount: (n: number) 
     api<Connections>("/api/connections").then((r) => {
       setC(r);
       onCount(r.asked.length);
-    }).catch(() => setC({ asked: [], matched: [], sent: [] }));
+    }).catch(() => setC({ asked: [], matched: [], sent: [], shared: [] }));
   }, [onCount]);
   return (
     <Panel onClose={go.home} title="Connections">
@@ -387,6 +560,9 @@ export function ConnectionsView({ go, onCount }: { go: Go; onCount: (n: number) 
           <Section title="Want to connect with you" empty="No one right now.">{c.asked.map((p) => <LinkRow key={p.id} {...p} go={go} extra="Open to connect back" />)}</Section>
           <Section title="Matched" empty="No matches yet.">{c.matched.map((p) => <LinkRow key={p.id} {...p} go={go} extra={p.reveal || "No reveal line yet"} />)}</Section>
           <Section title="Waiting on them" empty="Nothing waiting.">{c.sent.map((p) => <LinkRow key={p.id} {...p} go={go} />)}</Section>
+          <Section title="Shared with you" empty="No shared cards yet. When a match invites you to one, it shows here.">
+            {(c.shared ?? []).map((e) => <EntryRow key={e.id} e={e} onOpen={() => go.open(e)} />)}
+          </Section>
         </>
       )}
     </Panel>
