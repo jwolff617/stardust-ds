@@ -14,6 +14,13 @@ import { KIND_ARM, KINDS_IN_ORDER, TURNS, layout, type Hits, type Star } from "@
 // Star colors per sky: bright on the dark sky, deeper on the light one.
 const RGB_DARK = { journal: "246,197,107", shared: "180,150,240", note: "127,179,255" } as const;
 const RGB_LIGHT = { journal: "190,124,24", shared: "122,88,200", note: "40,104,180" } as const;
+// A dying star: a red giant.
+const DYING_DARK = [255, 86, 56];
+const DYING_LIGHT = [196, 52, 32];
+function blend(rgb: string, to: number[], t: number): string {
+  const c = rgb.split(",").map(Number);
+  return c.map((v, i) => Math.round(v + (to[i] - v) * t)).join(",");
+}
 // The sky's colors come from the theme (globals.css), so Light makes the
 // universe light too, and Match my device follows the device.
 function sky() {
@@ -22,7 +29,7 @@ function sky() {
   return { light, bg: css.getPropertyValue("--sky-bg").trim() || "#05060a", ink: (css.getPropertyValue("--sky-ink").trim() || "255 255 255").split(/\s+/).join(","), rgb: light ? RGB_LIGHT : RGB_DARK };
 }
 const START = { yaw: 0.6, pitch: 1.0, zoom: 1 };
-const starSize = (s: Star) => 2.5 + 4 * s.glow;
+const starSize = (s: Star) => (2.5 + 4 * s.glow) * (1 + 0.5 * s.dying);
 
 // Names on stars: no @ marks, and short; hover or open shows the rest.
 function shortTitle(t: string, max = 26): string {
@@ -169,7 +176,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       const drawn = S.map((s) => ({ s, p: project(s.x, s.y, s.z, w, h) })).sort((a, b) => a.p.depth - b.p.depth);
       hit.current = [];
       for (const { s, p } of drawn) {
-        const rgb: string = RGB[s.e.kind];
+        const rgb: string = s.dying > 0 ? blend(RGB[s.e.kind], light ? DYING_LIGHT : DYING_DARK, 0.35 + 0.65 * s.dying) : RGB[s.e.kind];
         hit.current.push({ s, sx: p.sx, sy: p.sy });
         if (!s.lit) {
           ctx.fillStyle = `rgba(${rgb},${light ? 0.28 : 0.18})`;
@@ -178,7 +185,8 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
           ctx.fill();
           continue;
         }
-        const size = starSize(s) * Math.max(0.5, p.s);
+        // A dying star flickers slowly.
+        const size = starSize(s) * (1 + 0.12 * s.dying * Math.sin(performance.now() / 600 + s.x)) * Math.max(0.5, p.s);
         const halo = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, size * 3);
         halo.addColorStop(0, `rgba(${rgb},${0.55 * s.glow})`);
         halo.addColorStop(1, `rgba(${rgb},0)`);
@@ -206,7 +214,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       // for hover.
       const lit = drawn.filter(({ s }) => s.lit);
       nameBoxes.current = [];
-      const ranked = lit.filter(({ s }) => s.glow > 0.5 || lit.length <= 14 || s.e.id === newest).sort((a, b) => b.s.glow - a.s.glow);
+      const ranked = lit.filter(({ s }) => s.glow > 0.5 || s.dying > 0 || lit.length <= 14 || s.e.id === newest).sort((a, b) => b.s.glow - a.s.glow);
       for (const { s, p } of ranked) {
         ctx.font = `${s.glow > 0.6 ? "600 " : ""}12px sans-serif`;
         const text = shortTitle(s.e.title);

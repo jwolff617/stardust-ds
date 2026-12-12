@@ -382,7 +382,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
                       <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
                         <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: STAR_RGB[e.kind] }} />
                         <span className="min-w-0">
-                          <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title}</span>
+                          <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title.replace(/@(?=\S)/g, "")}</span>
                           <span className="block truncate text-xs text-[rgb(var(--sky-ink)/0.50)]">{[cardLine(e), e.archived ? "Archived" : ""].filter(Boolean).join(" · ")}</span>
                         </span>
                       </button>
@@ -409,7 +409,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
                       <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
                         <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: STAR_RGB[e.kind] }} />
                         <span className="min-w-0">
-                          <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title}</span>
+                          <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title.replace(/@(?=\S)/g, "")}</span>
                           <span className="block truncate text-xs text-[rgb(var(--sky-ink)/0.50)]">{[cardLine(e), e.archived ? "Archived" : "", e.why?.km != null ? `${e.why.km} km` : ""].filter(Boolean).join(" · ")}</span>
                         </span>
                       </button>
