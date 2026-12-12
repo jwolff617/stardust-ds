@@ -19,7 +19,7 @@ export function SharedPanel({ entry, flash, onLeft }: { entry: Entry; flash: (t:
   }, [entry.id]);
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, entry.updatedAt]);
 
   async function act(body: Record<string, string>, done?: string) {
     setBusy(true);
@@ -39,8 +39,28 @@ export function SharedPanel({ entry, flash, onLeft }: { entry: Entry; flash: (t:
 
   if (!info) return error ? <p className="mt-4 text-sm text-[var(--muted)]">{error}</p> : null;
   const owner = entry.mine;
+  // Who wrote what: once more than one person has written on the card, each
+  // run of lines shows its writer's name.
+  const writers = new Set(info.lines.filter((l) => l.text.trim()).map((l) => l.author?.id ?? "?"));
   return (
     <div className="mt-4 border-t border-[var(--line)] pt-3">
+      {writers.size > 1 && (
+        <div className="mb-4">
+          <h4 className="text-[11px] uppercase tracking-wider text-[var(--muted)]">Who wrote what</h4>
+          <div className="mt-2 flex flex-col text-sm leading-relaxed">
+            {info.lines.map((l, i) => {
+              const prev = info.lines.slice(0, i).reverse().find((x) => x.text.trim());
+              const name = l.text.trim() && (!prev || prev.author?.id !== l.author?.id) ? (l.author?.name ?? "Someone") : "";
+              return (
+                <div key={i} className="grid grid-cols-[6rem_1fr] gap-3">
+                  <span className="truncate pt-0.5 text-xs text-[var(--muted)]">{name}</span>
+                  <span className="whitespace-pre-wrap">{l.text || "\u00a0"}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <h4 className="text-[11px] uppercase tracking-wider text-[var(--muted)]">On this card</h4>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
         <span className="rounded-full bg-[var(--soft)] px-2.5 py-0.5">{info.owner.name} · made it</span>

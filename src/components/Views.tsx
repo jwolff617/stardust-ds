@@ -200,7 +200,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
       </div>
       {saved && <LinkLists entry={saved} onOpen={go.open} version={saved.updatedAt} />}
       {saved && saved.kind === "shared" && kind === "shared" && <SharedPanel entry={saved} flash={flash} />}
-      {kind === "shared" && (!saved || saved.kind !== "shared") && <p className="mt-3 text-xs text-[var(--muted)]">Save, then invite people you&apos;ve matched with. They can read it and reply.</p>}
+      {kind === "shared" && (!saved || saved.kind !== "shared") && <p className="mt-3 text-xs text-[var(--muted)]">Save, then invite people you&apos;ve matched with. They can edit it and reply, and the card shows who wrote what.</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <button
@@ -274,19 +274,59 @@ export function Reader(props: { entry: Entry; go: Go; loggedIn: boolean; flash: 
 
 // ---- A card a match shared with you ----
 
-function SharedReader({ entry, go, flash }: { entry: Entry; go: Go; flash: (t: string) => void }) {
+// A card someone shared with you: you can edit its title and writing too.
+// Who sees it, its ring and how long it lasts stay with the person who made it.
+function SharedReader({ entry: start, go, flash }: { entry: Entry; go: Go; flash: (t: string) => void }) {
+  const [entry, setEntry] = useState(start);
+  const [title, setTitle] = useState(start.title);
+  const [body, setBody] = useState(start.body);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const dirty = title !== entry.title || body !== entry.body;
+  async function save(): Promise<boolean> {
+    if (!title.trim()) {
+      setError("Give it a title.");
+      return false;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const e = await api<Entry>(`/api/entries/${entry.id}`, { method: "PATCH", body: JSON.stringify({ title, body }) });
+      setEntry(e);
+      setTitle(e.title);
+      setBody(e.body);
+      flash("Saved.");
+      return true;
+    } catch (err) {
+      setError((err as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  // Closing keeps your words: it saves first.
+  async function close() {
+    if (dirty && !(await save())) return;
+    go.home();
+  }
   return (
-    <Panel accent={KIND_COLOR.shared} onClose={go.home} title={<span className="flex items-center gap-2"><Dot kind="shared" /> {entry.type === "thought" ? "Shared" : `${TYPE_LABELS[entry.type]} · shared`}</span>}>
-      <h3 className="text-2xl font-semibold">{entry.title}</h3>
+    <Panel accent={KIND_COLOR.shared} onClose={close} title={<span className="flex items-center gap-2"><Dot kind="shared" /> {entry.type === "thought" ? "Shared" : `${TYPE_LABELS[entry.type]} · shared`}</span>}>
+      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className="w-full border-b border-[var(--line)] pb-2 text-2xl font-semibold outline-none" />
       <p className="mt-1 text-sm text-[var(--muted)]">
-        by{" "}
+        made by{" "}
         <button type="button" onClick={() => entry.author && go.person(entry.author.id)} className="underline underline-offset-2 hover:text-[var(--foreground)]">
           {entry.author?.name}
         </button>{" "}
         · {RING_LABELS[entry.ring]} · {timeLeft(entry)}
       </p>
       <CardFacts e={entry} />
-      <div className="mt-5 whitespace-pre-wrap leading-relaxed">{entry.body}</div>
+      <MentionTextarea enabled={false} value={body} onChange={setBody} placeholder="Add to it. Everyone on this card sees your words, with your name." className="mt-4 min-h-[10rem] w-full resize-y bg-transparent text-base leading-relaxed outline-none placeholder:text-[var(--muted)]" />
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      <div className="mt-2">
+        <button type="button" onClick={save} disabled={busy || !dirty} className="rounded-full px-5 py-2 text-sm font-medium text-white disabled:opacity-40" style={{ background: KIND_COLOR.shared }}>
+          {busy ? "Saving..." : dirty ? "Save" : "Saved"}
+        </button>
+      </div>
       <SharedPanel entry={entry} flash={flash} onLeft={go.home} />
     </Panel>
   );
