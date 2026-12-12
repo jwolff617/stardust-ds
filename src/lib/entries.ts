@@ -194,7 +194,7 @@ export async function listMine(
   opts: { q?: string; kind?: Kind; archived?: "open" | "archived" | "all" } = {},
 ): Promise<Entry[]> {
   await supabase.rpc("sweep_expired_entries");
-  let query = supabase.from("entries").select(COLS).eq("owner_user_id", userId).order("updated_at", { ascending: false }).limit(200);
+  let query = supabase.from("entries").select(COLS).eq("owner_user_id", userId).order("updated_at", { ascending: false }).limit(1500);
   const q = cleanQuery(opts.q ?? "");
   if (q) query = query.or(`title.ilike.%${q}%,body.ilike.%${q}%`);
   if (opts.kind) query = query.eq("kind", opts.kind);
@@ -202,6 +202,25 @@ export async function listMine(
   if (opts.archived === "archived") query = query.not("archived_at", "is", null);
   const { data } = await query;
   return ((data ?? []) as unknown as Row[]).map((r) => toEntry(r, userId));
+}
+
+// Every card you own, newest first, as plain text you can keep anywhere.
+export async function exportMine(supabase: SupabaseClient, userId: string, timeZone: string): Promise<string> {
+  const rows: Row[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await supabase.from("entries").select(COLS).eq("owner_user_id", userId).order("created_at", { ascending: false }).range(from, from + 999);
+    const page = (data ?? []) as unknown as Row[];
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
+  const who = { journal: "Only me", shared: "Shared", note: "Public" } as const;
+  const day = (d: string) => new Date(d).toISOString().slice(0, 10);
+  const cards = rows.map((r) => {
+    const e = toEntry(r, userId);
+    const facts = [who[e.kind], RING_LABELS[e.ring], e.type === "thought" ? "" : e.type, `written ${day(e.createdAt)}`, e.startsAt ? `on ${new Date(e.startsAt).toLocaleString("en-US", { timeZone, dateStyle: "medium", timeStyle: "short" })}` : "", e.placeArea ?? "", e.link ?? "", e.archived ? "archived" : ""].filter(Boolean);
+    return `## ${e.title}\n\n_${facts.join(" · ")}_\n\n${e.body.trim()}\n`;
+  });
+  return `# My Stardust cards\n\n${rows.length} cards, downloaded ${day(new Date().toISOString())}.\n\n${cards.join("\n---\n\n")}`;
 }
 
 export type SearchOpts = {
@@ -220,7 +239,8 @@ export type Scored = Entry & { score?: number; why?: Record<string, number | nul
 // noticed, other spellings added), then search_cards() scores each card.
 export async function searchCards(supabase: SupabaseClient, userId: string | null, o: SearchOpts): Promise<Scored[]> {
   if (o.scope === "mine" && !userId) return [];
-  if (o.scope === "mine") await supabase.rpc("sweep_expired_entries");
+  // Expired cards are archived when your cards load (listMine), not on
+  // every keystroke of a search.
   const p = parseSearch(o.q ?? "");
   const types = o.types?.length ? o.types : p.types;
   const { data: hits, error } = await supabase.rpc("search_cards", {

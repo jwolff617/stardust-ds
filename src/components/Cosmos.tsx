@@ -41,7 +41,7 @@ function shortTitle(t: string, max = 26): string {
 }
 const zoomBy = (v: { zoom: number }, k: number) => (v.zoom = Math.min(6, Math.max(0.4, v.zoom * k)));
 
-export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFocus, onOpen, labels: ringNames = true, onToggleLabels }: { entries: Entry[]; hits?: Hits; fresh?: string | null; focus?: Ring | null; onFocus: (r: Ring | null) => void; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void }) {
+export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFocus, onOpen, labels: ringNames = true, onToggleLabels, dark = false, onToggleTheme }: { entries: Entry[]; hits?: Hits; fresh?: string | null; focus?: Ring | null; onFocus: (r: Ring | null) => void; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void; dark?: boolean; onToggleTheme?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cam = useRef({ ...START });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -231,11 +231,27 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       }
     };
 
-    // Redraw every frame (cheap) so drags, zooms and new stars show at once.
+    // Draw only when something changed: the camera, the stars, the size or
+    // the theme. A glowing new star or a dying star keeps a slow animation
+    // going; otherwise the sky sits still and the phone rests.
     let frame = 0;
+    let last = "";
+    let lastState: unknown = null;
+    let n = 0;
     const tick = () => {
-      draw();
       frame = requestAnimationFrame(tick);
+      n++;
+      const { yaw, pitch, zoom } = cam.current;
+      const theme = document.documentElement.dataset.theme ?? "";
+      const sig = `${yaw}|${pitch}|${zoom}|${c.clientWidth}|${c.clientHeight}|${window.devicePixelRatio}|${theme}`;
+      const st = state.current;
+      const moving = sig !== last || st !== lastState;
+      const pulsing = Boolean(st.fresh) && n % 2 === 0;
+      const dying = n % 6 === 0 && st.stars.some((x) => x.dying > 0);
+      if (!moving && !pulsing && !dying) return;
+      last = sig;
+      lastState = st;
+      draw();
     };
     frame = requestAnimationFrame(tick);
     const onKey = (e: KeyboardEvent) => {
@@ -249,6 +265,9 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       if (e.key === "-") zoomBy(v, 1 / 1.15);
     };
     window.addEventListener("keydown", onKey);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const redraw = () => (last = "");
+    media.addEventListener("change", redraw);
     const onWheel = (ev: WheelEvent) => {
       ev.preventDefault();
       zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)));
@@ -257,6 +276,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     return () => {
       c.removeEventListener("wheel", onWheel);
       cancelAnimationFrame(frame);
+      media.removeEventListener("change", redraw);
       window.removeEventListener("keydown", onKey);
     };
   }, []);
@@ -351,8 +371,13 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
           <span className="block opacity-70">{hover.e.body.slice(0, 120)}</span>
         </div>
       )}
-      {/* Two quiet tools in the corner: ring names on or off, and back to the start. */}
+      {/* Quiet tools in the corner: light or dark, ring names on or off, and back to the start. */}
       <div className="absolute bottom-[9rem] right-3 flex flex-col overflow-hidden rounded-lg border border-[rgb(var(--sky-ink)/0.15)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink)/0.7)] sm:right-5">
+        {onToggleTheme && (
+          <button type="button" aria-label={dark ? "Switch to light" : "Switch to dark"} title={dark ? "Switch to light" : "Switch to dark"} onClick={onToggleTheme} className="h-9 w-9 border-b border-[rgb(var(--sky-ink)/0.15)] text-sm hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+            {dark ? "☀" : "☾"}
+          </button>
+        )}
         {onToggleLabels && (
           <button type="button" aria-label={ringNames ? "Hide ring names" : "Show ring names"} aria-pressed={ringNames} title={ringNames ? "Hide ring names" : "Show ring names"} onClick={onToggleLabels} className={`h-9 w-9 text-xs hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))] ${ringNames ? "" : "line-through opacity-50"}`}>
             Aa

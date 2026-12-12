@@ -6,7 +6,6 @@ import type { TimeFrame } from "@/lib/time-frames";
 import { CARD_TYPES, guessRing, TYPE_HINTS, TYPE_LABELS, type CardType, type When } from "@/lib/cards";
 import { LinkLists, MentionTextarea } from "./Mentions";
 import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
-import { THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
 import { Dot, EntryRow, FramePills, KIND_CHOICE, KIND_COLOR, KIND_LABEL, KIND_WHO, Panel, Pills, RingPills, api, timeLeft, when } from "./shared";
 import { SharedPanel } from "./SharedPanel";
 import { signOut } from "@/app/login/actions";
@@ -83,8 +82,9 @@ export function Editor({ kind: startKind, entry, go, onSaved, onDeleted, flash, 
       setFieldsState(fieldsOf(e));
       onSaved(e);
       flash("Saved.");
-      // A new card goes to the universe, where it glows for a moment.
-      if (!saved) go.home();
+      // A new card goes to the universe, where it glows for a moment. A new
+      // shared card stays open so you can invite someone right away.
+      if (!saved && e.kind !== "shared") go.home();
       return true;
     } catch (err) {
       setError((err as Error).message);
@@ -201,7 +201,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, onDeleted, flash, 
       </div>
       {saved && <LinkLists entry={saved} onOpen={go.open} version={saved.updatedAt} />}
       {saved && saved.kind === "shared" && kind === "shared" && <SharedPanel entry={saved} flash={flash} />}
-      {kind === "shared" && (!saved || saved.kind !== "shared") && <p className="mt-3 text-xs text-[var(--muted)]">Save, then invite people you&apos;ve matched with. They can edit it and reply, and the card shows who wrote what.</p>}
+      {kind === "shared" && (!saved || saved.kind !== "shared") && <p className="mt-3 text-xs text-[var(--muted)]">Save, and the invite list appears right here. You can invite people you&apos;ve matched with. They can edit it and reply, and the card shows who wrote what.</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <button
@@ -218,6 +218,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, onDeleted, flash, 
             <button type="button" onClick={() => setArchived(!saved.archived)} className="rounded-full border border-[var(--line)] px-4 py-2 text-[var(--muted)] hover:text-[var(--foreground)]">
               {saved.archived ? "Restore" : "Archive"}
             </button>
+            <CalendarButton e={saved} />
             {confirmDelete ? (
               <span className="flex items-center gap-2">
                 Delete for good?
@@ -242,9 +243,60 @@ export function Editor({ kind: startKind, entry, go, onSaved, onDeleted, flash, 
 
 // ---- A card's own facts: when, where, have or need, a link ----
 
+// An event as a calendar file: tap it and your phone or computer offers to
+// add it to your calendar.
+function icsFor(e: Entry): string {
+  const stamp = (d: string) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const esc = (t: string) => t.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  const end = e.endsAt ?? new Date(new Date(e.startsAt!).getTime() + 3_600_000).toISOString();
+  const where = [e.placeArea, e.placeAddress].filter(Boolean).join(", ");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Stardust Cosmos//EN",
+    "BEGIN:VEVENT",
+    `UID:${e.id}@stardustds.xyz`,
+    `DTSTAMP:${stamp(new Date().toISOString())}`,
+    `DTSTART:${stamp(e.startsAt!)}`,
+    `DTEND:${stamp(end)}`,
+    `SUMMARY:${esc(e.title.replace(/@(?=\S)/g, ""))}`,
+    where ? `LOCATION:${esc(where)}` : "",
+    e.body.trim() ? `DESCRIPTION:${esc(e.body.trim().slice(0, 1000))}` : "",
+    e.link ? `URL:${e.link}` : "",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ]
+    .filter(Boolean)
+    .join("\r\n");
+}
+
+export function CalendarButton({ e }: { e: Entry }) {
+  if (e.type !== "event" || !e.startsAt) return null;
+  function download() {
+    const url = URL.createObjectURL(new Blob([icsFor(e)], { type: "text/calendar" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${e.title.replace(/[^\w ]+/g, "").trim().slice(0, 40) || "event"}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <button type="button" onClick={download} className="rounded-full border border-[var(--line)] px-3 py-1 text-xs hover:text-[var(--foreground)]">
+      + Add to calendar
+    </button>
+  );
+}
+
 export function CardFacts({ e }: { e: Entry }) {
   const rows: [string, React.ReactNode][] = [];
-  if (e.type === "event" && e.startsAt) rows.push(["When", e.endsAt ? `${when(e.startsAt)} to ${when(e.endsAt)}` : when(e.startsAt)]);
+  if (e.type === "event" && e.startsAt)
+    rows.push([
+      "When",
+      <span key="w" className="flex flex-wrap items-center gap-2">
+        {e.endsAt ? `${when(e.startsAt)} to ${when(e.endsAt)}` : when(e.startsAt)}
+        <CalendarButton e={e} />
+      </span>,
+    ]);
   if ((e.type === "place" || e.type === "event") && (e.placeArea || e.placeAddress)) rows.push(["Where", [e.placeArea, e.placeAddress].filter(Boolean).join(" · ")]);
   if (e.type === "resource") rows.push(["Resource", e.haveNeed === "need" ? "Needs this" : "Has this to give"]);
   if (e.link)
@@ -335,6 +387,22 @@ function SharedReader({ entry: start, go, flash }: { entry: Entry; go: Go; flash
 
 function NoteReader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; loggedIn: boolean; flash: (t: string) => void }) {
   const [reporting, setReporting] = useState(false);
+  // Connect right from the note, without opening their page first.
+  const authorId = entry.author?.id;
+  const [link, setLink] = useState<Person["state"] | null>(null);
+  useEffect(() => {
+    if (!loggedIn || entry.mine || !authorId) return;
+    api<Person>(`/api/people/${authorId}`).then((p) => setLink(p.state)).catch(() => {});
+  }, [loggedIn, entry.mine, authorId]);
+  async function connect() {
+    try {
+      await api("/api/connections", { method: "POST", body: JSON.stringify({ to: authorId, undo: false }) });
+      setLink(link === "asked" ? "matched" : "sent");
+      flash(link === "asked" ? "Matched. Tap their name to see how to reach them." : "Connect sent. When they tap it too, you match.");
+    } catch (err) {
+      flash((err as Error).message);
+    }
+  }
   const [reason, setReason] = useState("");
   async function report() {
     try {
@@ -357,6 +425,13 @@ function NoteReader({ entry, go, loggedIn, flash }: { entry: Entry; go: Go; logg
       </p>
       <CardFacts e={entry} />
       <div className="mt-5 flex-1 whitespace-pre-wrap leading-relaxed">{entry.body}</div>
+      {(link === "none" || link === "asked") && (
+        <button type="button" onClick={connect} className="mt-5 self-start rounded-full bg-[var(--foreground)] px-5 py-2 text-sm text-[var(--background)]">
+          {link === "asked" ? `Connect back with ${entry.author?.name}` : `Connect with ${entry.author?.name}`}
+        </button>
+      )}
+      {link === "sent" && <p className="mt-5 text-sm text-[var(--muted)]">You tapped Connect. When {entry.author?.name} does too, you match.</p>}
+      {link === "matched" && <p className="mt-5 text-sm text-[var(--muted)]">You and {entry.author?.name} are matched. Tap their name to see how to reach them.</p>}
       {loggedIn && !entry.mine && (
         <div className="mt-6 border-t border-[var(--line)] pt-3 text-sm text-[var(--muted)]">
           {reporting ? (
@@ -582,7 +657,7 @@ export function ConnectionsView({ go, onCount }: { go: Go; onCount: (n: number) 
 
 // ---- Your profile: name, public reach line, private reveal ----
 
-export function ProfileView({ go, flash, onName, onSettings }: { go: Go; flash: (t: string) => void; onName: (n: string) => void; onSettings: () => void }) {
+export function ProfileView({ go, flash, onName }: { go: Go; flash: (t: string) => void; onName: (n: string) => void }) {
   const [p, setP] = useState<MyProfile | null>(null);
   useEffect(() => {
     api<MyProfile>("/api/profile").then(setP).catch(() => {});
@@ -619,33 +694,16 @@ export function ProfileView({ go, flash, onName, onSettings }: { go: Go; flash: 
           {field("reveal", "Reveal (matches only)", "Only people you've matched with see this: a phone number, an email.", true)}
           <div className="flex items-center gap-4">
             <button type="button" onClick={save} className="rounded-full bg-[var(--foreground)] px-5 py-2 text-sm text-[var(--background)]">Save</button>
-            <button type="button" onClick={onSettings} className="ml-auto text-sm text-[var(--muted)] hover:text-[var(--foreground)]">⚙ Settings</button>
             <form action={signOut}>
               <button type="submit" className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">Log out</button>
             </form>
           </div>
+          <p className="mt-8 border-t border-[var(--line)] pt-4 text-sm">
+            <a href={`/api/export?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`} download className="underline underline-offset-2">Download my cards</a>
+            <span className="text-[var(--muted)]"> · every card you wrote, as one text file you can keep.</span>
+          </p>
         </>
       )}
-    </Panel>
-  );
-}
-
-// ---- Settings: saved in this browser ----
-
-export function SettingsView({ go }: { go: Go }) {
-  const [s, set] = useSettings();
-  const row = (label: string, hint: string, control: React.ReactNode) => (
-    <div className="mb-6">
-      <span className="text-[11px] uppercase tracking-[0.2em] text-[var(--muted)]">{label}</span>
-      <div className="mt-2">{control}</div>
-      <span className="mt-1.5 block text-xs text-[var(--muted)]">{hint}</span>
-    </div>
-  );
-  return (
-    <Panel onClose={go.home} title="Settings">
-      {row("Look", "Light, dark, or whatever your phone or computer is set to.", <Pills options={THEMES} labels={THEME_LABELS} value={s.theme} onChange={(theme) => set({ theme })} label="Look" />)}
-      {row("Ring names", "The five ring names on the cosmos. Card names always show.", <Pills options={["on", "off"] as const} labels={{ on: "On", off: "Off" }} value={s.labels ? "on" : "off"} onChange={(v) => set({ labels: v === "on" })} label="Ring names" />)}
-      <p className="mt-auto text-xs text-[var(--muted)]">Settings stay in this browser. A phone and a computer each keep their own.</p>
     </Panel>
   );
 }

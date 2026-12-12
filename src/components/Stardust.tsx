@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
 import { RING_LABELS, type Entry, type Kind, type Ring, type Scored } from "@/lib/entries";
@@ -11,7 +11,7 @@ import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
 import { api, cardLine } from "./shared";
 import { useSettings } from "@/lib/settings";
-import { ConnectionsView, Editor, NotesList, PersonView, ProfileView, Reader, SettingsView, type Go, type StartFilters } from "./Views";
+import { ConnectionsView, Editor, NotesList, PersonView, ProfileView, Reader, type Go, type StartFilters } from "./Views";
 
 // Stardust 3.0: one calm universe. Your cards are stars filling the screen.
 // On top, only a few quiet things: one search box (with suggestions), + Write,
@@ -20,7 +20,6 @@ import { ConnectionsView, Editor, NotesList, PersonView, ProfileView, Reader, Se
 
 type Sheet =
   | { v: "none" }
-  | { v: "settings" }
   | { v: "edit"; kind: Kind; entry?: Entry; key: number }
   | { v: "read"; entry: Entry }
   | { v: "notes"; q: string; f?: StartFilters }
@@ -73,6 +72,17 @@ const pill = "rounded-full border border-[rgb(var(--sky-ink)/0.25)] bg-[var(--sk
 export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: boolean; userName: string | null }) {
   const [view, setView] = useState<Sheet>({ v: "none" });
   const [settings, setSettings] = useSettings();
+  // "Match my device" (from before) counts as dark when the device is dark.
+  const deviceDark = useSyncExternalStore(
+    (l) => {
+      const m = window.matchMedia("(prefers-color-scheme: dark)");
+      m.addEventListener("change", l);
+      return () => m.removeEventListener("change", l);
+    },
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+    () => false,
+  );
+  const dark = settings.theme === "dark" || (settings.theme === "device" && deviceDark);
   const [name, setName] = useState(initialName);
   const [dict, setDict] = useState<"closed" | "open" | "min">("closed");
   const [input, setInput] = useState("");
@@ -317,7 +327,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const empty = isLoggedIn && mine !== null && mine.length === 0 && !q;
   return (
     <div className="min-h-screen text-[rgb(var(--sky-ink))]">
-      <Cosmos entries={mine ?? []} hits={hits} fresh={fresh} focus={ring} onFocus={setRing} onOpen={go.open} labels={isLoggedIn && settings.labels} onToggleLabels={isLoggedIn ? () => setSettings({ labels: !settings.labels }) : undefined} />
+      <Cosmos entries={mine ?? []} hits={hits} fresh={fresh} focus={ring} onFocus={setRing} onOpen={go.open} labels={isLoggedIn && settings.labels} onToggleLabels={isLoggedIn ? () => setSettings({ labels: !settings.labels }) : undefined} dark={dark} onToggleTheme={() => setSettings({ theme: dark ? "light" : "dark" })} />
 
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-4 sm:px-8">
         <span />
@@ -355,10 +365,11 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onFocus={() => setBrowsing(true)}
-              onBlur={() => setTimeout(() => setBrowsing(false), 200)}
+              onBlur={() => setBrowsing(false)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
-                  setQ("");
+                  clearAll();
+                  setBrowsing(false);
                   e.currentTarget.blur();
                 }
               }}
@@ -380,12 +391,13 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             {chip(fNear, "Near me", () => setFNear(!fNear))}
           </div>
           {!(q || filtering) && browsing && (mine?.length ?? 0) > 0 && (
-            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
+            // Tapping the list keeps the box focused, so the list stays put.
+            <div onMouseDown={(e) => e.preventDefault()} className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
               <p className="px-4 pt-2 text-xs uppercase tracking-[0.15em] text-[rgb(var(--sky-ink)/0.45)]">Recent</p>
               <ul className="max-h-[26vh] overflow-y-auto py-1">
                 {recent.map((e) => (
                   <li key={e.id}>
-                      <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
+                      <button type="button" onClick={() => { setBrowsing(false); go.open(e); }} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
                         <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: STAR_RGB[e.kind] }} />
                         <span className="min-w-0">
                           <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title.replace(/@(?=\S)/g, "")}</span>
@@ -395,7 +407,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
                     </li>
                 ))}
                 <li>
-                  <button type="button" onClick={() => setQ("archived")} className="w-full px-4 py-2 text-left text-xs text-[rgb(var(--sky-ink)/0.55)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+                  <button type="button" onClick={() => { setBrowsing(false); setQ("archived"); }} className="w-full px-4 py-2 text-left text-xs text-[rgb(var(--sky-ink)/0.55)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
                     Archived cards →
                   </button>
                 </li>
@@ -496,8 +508,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               {view.v === "notes" && <NotesList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
               {view.v === "person" && <PersonView key={view.id} id={view.id} go={go} loggedIn={isLoggedIn} flash={flash} />}
               {view.v === "connections" && <ConnectionsView go={go} onCount={setAsked} />}
-              {view.v === "profile" && <ProfileView go={go} flash={flash} onName={setName} onSettings={() => setView({ v: "settings" })} />}
-              {view.v === "settings" && <SettingsView go={go} />}
+              {view.v === "profile" && <ProfileView go={go} flash={flash} onName={setName} />}
             </div>
           </div>
         </div>
