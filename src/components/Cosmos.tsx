@@ -2,33 +2,29 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RINGS, RING_LABELS, type Entry, type Ring } from "@/lib/entries";
-import { LAYERS, TURNS, layout, type Layout, type P3, type Star } from "@/lib/cosmos-layout";
+import { KIND_ARM, TURNS, canPick, layout, type Here, type Layout, type P3, type Star } from "@/lib/cosmos-layout";
 import { COSMOS_VIEWS, COSMOS_VIEW_LABELS, type CosmosView } from "@/lib/settings";
 
-// Your cards as stars. Five ways to look, and the five rings in every one:
-//   Spiral: two arms (journal, note); along each arm, center out, the rings.
-//     Height and brightness are time: soon to archive sits low and bright.
-//   Resources: the same spiral with Have and Need as the arms.
-//   Places, Time, People: the rings are height. Home & basic needs is the
-//     ground, Stardust is the sky. Places sit where they are on the map,
-//     events wind out along a calendar spiral, people gather what mentions them.
+// Your cards as stars, in one galaxy. Three arms (journal, shared, note);
+// along each arm, center out, the five rings. A star never moves. The view
+// only changes which stars light up and how bright (see cosmos-layout).
 // Drag to turn, scroll, pinch or +/− to zoom, arrows work too. Click a star to open it.
 
 const STAR = { journal: [246, 197, 107], shared: [180, 150, 240], note: [127, 179, 255] } as const;
+const ARMS = [
+  { at: KIND_ARM.journal, color: "rgba(246,197,107,0.16)" },
+  { at: KIND_ARM.shared, color: "rgba(180,150,240,0.16)" },
+  { at: KIND_ARM.note, color: "rgba(127,179,255,0.16)" },
+];
 const VIEW_HINT: Record<CosmosView, string> = {
-  spiral: "Bright and low: soon to let go · Faint and high: lasting",
-  places: "Where on the map · Height: Home at the ground, Stardust in the sky",
-  time: "One turn a year, today at the top, the future winding out · Height: the rings",
-  people: "Each person gathers what mentions them · Height: the rings",
-  resources: "Have and Need arms · Rings center out",
+  spiral: "Bright: soon to let go · Faint: lasting",
+  places: "Bright: close to you, or to the place you tap",
+  time: "Events · Bright: soon · Dim: past",
+  people: "Bright: mentioned most · Tap a person to light their cards",
+  resources: "Needs shine brighter than haves",
 };
-const START: Record<CosmosView, { yaw: number; pitch: number }> = {
-  spiral: { yaw: 0.6, pitch: 1.0 },
-  resources: { yaw: 0.6, pitch: 1.0 },
-  places: { yaw: 0, pitch: 0.62 },
-  time: { yaw: 0, pitch: 0.62 },
-  people: { yaw: 0.3, pitch: 0.66 },
-};
+const START = { yaw: 0.6, pitch: 1.0 };
+const starSize = (s: Star) => (s.big ? 5 : 2.5) + 4 * s.glow;
 
 // Map labels stop at about 24 characters, on a whole word, with "…".
 // One very long word is cut mid-word. Hover shows the full title.
@@ -63,7 +59,7 @@ export function Cosmos({
   links?: { from: string; to: string }[];
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const cam = useRef({ ...START[mode], zoom: 1 });
+  const cam = useRef({ ...START, zoom: 1 });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
@@ -75,20 +71,36 @@ export function Cosmos({
   const box = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
   const labels = useRef<{ ring: Ring; sx: number; sy: number }[]>([]);
-  const state = useRef({ labelsOn: showLabels, focus: null as Ring | null, lay: null as Layout | null });
+  const state = useRef({ labelsOn: showLabels, focus: null as Ring | null, lay: null as Layout | null, pick: null as string | null });
+  // The person or place you tapped (it lights what's tied to it), per view.
+  const [picked, setPicked] = useState<{ view: CosmosView; id: string } | null>(null);
+  const pick = picked?.view === mode ? picked.id : null;
+  const [here, setHere] = useState<Here>(null);
+  const [locating, setLocating] = useState(false);
 
-  const lay = useMemo(() => layout(mode, entries, focus, links), [mode, entries, focus, links]);
+  const lay = useMemo(() => layout(mode, entries, focus, links, pick, here), [mode, entries, focus, links, pick, here]);
   useEffect(() => {
     state.current.labelsOn = showLabels;
   }, [showLabels]);
   useEffect(() => {
     state.current.focus = focus;
     state.current.lay = lay;
-  }, [focus, lay]);
-  // A new view starts from its own best angle.
-  useEffect(() => {
-    Object.assign(cam.current, START[mode], { zoom: 1 });
-  }, [mode, focus]);
+    state.current.pick = pick;
+  }, [focus, lay, pick]);
+
+  function nearMe() {
+    if (here) return setHere(null);
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setHere({ lat: p.coords.latitude, lng: p.coords.longitude });
+        setLocating(false);
+      },
+      () => setLocating(false),
+      { maximumAge: 300_000, timeout: 10_000 },
+    );
+  }
 
   // Full screen: the browser's own full screen where it works, and the
   // whole window everywhere else (iPhone). Esc or the button comes back.
@@ -151,7 +163,7 @@ export function Cosmos({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "#05060a";
       ctx.fillRect(0, 0, w, h);
-      const { labelsOn, focus: focused, lay: L } = state.current;
+      const { labelsOn, focus: focused, lay: L, pick: picking } = state.current;
       if (!L) return;
 
       for (const d of dust.current) {
@@ -162,153 +174,116 @@ export function Cosmos({
 
       ctx.textAlign = "center";
       labels.current = [];
-      const g = L.guide;
-      if (g.kind === "arms") {
-        // Two arms, faint, with ring names along them.
-        g.arms.forEach((arm, k) => {
-          ctx.beginPath();
-          for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
-            const r = 24 + 34 * th;
-            const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, 0, w, h);
-            if (th === 0) ctx.moveTo(p.sx, p.sy);
-            else ctx.lineTo(p.sx, p.sy);
-          }
-          ctx.strokeStyle = g.colors[k];
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          if (labelsOn && !g.legendOnly) {
-            const th = RINGS.length * TURNS + 0.15;
-            const r = 24 + 34 * th;
-            const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, 0, w, h);
-            ctx.font = "600 11px sans-serif";
-            ctx.fillStyle = g.colors[k].replace(/[\d.]+\)$/, "0.8)");
-            ctx.fillText(g.names[k].toUpperCase(), p.sx, p.sy);
-          }
-        });
-        ctx.font = "10px sans-serif";
-        if (g.ringLabels && labelsOn)
-          RINGS.forEach((ring, i) => {
-            const th = (i + 0.5) * TURNS;
-            const r = 24 + 34 * th;
-            // Names along one arm; more would crowd the middle.
-            for (const arm of g.arms.length > 2 ? g.arms.slice(0, 1) : g.arms) {
-              const p = project(Math.cos(th + arm) * r, Math.sin(th + arm) * r, -8, w, h);
-              ctx.fillStyle = "rgba(255,255,255,0.28)";
-              ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 14);
-              labels.current.push({ ring, sx: p.sx, sy: p.sy + 10 });
-            }
-          });
-        // The center: Stardust.
-        const core = project(0, 0, 0, w, h);
-        const glow = ctx.createRadialGradient(core.sx, core.sy, 0, core.sx, core.sy, 40 * core.s);
-        glow.addColorStop(0, "rgba(255,255,255,0.9)");
-        glow.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = glow;
+      // Three arms, faint: journal, shared, note.
+      ARMS.forEach((arm) => {
         ctx.beginPath();
-        ctx.arc(core.sx, core.sy, 40 * core.s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = "600 11px sans-serif";
-        ctx.fillStyle = "rgba(255,255,255,0.75)";
-        ctx.fillText((focused ? RING_LABELS[focused] : "Stardust").toUpperCase(), core.sx, core.sy + 40 * core.s + 14);
-      } else {
-        // The five layers: faint rings stacked, Home at the ground, Stardust on top.
-        const radius = g.kind === "layers" ? g.radius : 330;
-        for (const layer of LAYERS) {
-          if (focused && layer.ring !== focused) continue;
-          ctx.beginPath();
-          for (let a = 0; a <= Math.PI * 2 + 0.01; a += 0.08) {
-            const p = project(Math.cos(a) * radius, Math.sin(a) * radius, layer.z, w, h);
-            if (a === 0) ctx.moveTo(p.sx, p.sy);
-            else ctx.lineTo(p.sx, p.sy);
-          }
-          ctx.strokeStyle = layer.ring === "stardust" ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          const p = project(-radius, 0, layer.z, w, h);
-          if (labelsOn) {
-            ctx.font = "10px sans-serif";
-            ctx.textAlign = "right";
-            ctx.fillStyle = "rgba(255,255,255,0.32)";
-            ctx.fillText(layer.label.toUpperCase(), p.sx - 6, p.sy + 3);
-            ctx.textAlign = "center";
-          }
-          labels.current.push({ ring: layer.ring, sx: p.sx - 60, sy: p.sy });
+        for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
+          const r = 24 + 34 * th;
+          const p = project(Math.cos(th + arm.at) * r, Math.sin(th + arm.at) * r, 0, w, h);
+          if (th === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
         }
-        if (g.kind === "calendar") {
-          ctx.beginPath();
-          g.path.forEach((pt, i) => {
-            const p = P(pt, w, h);
-            if (i === 0) ctx.moveTo(p.sx, p.sy);
-            else ctx.lineTo(p.sx, p.sy);
-          });
-          ctx.strokeStyle = "rgba(255,255,255,0.14)";
-          ctx.stroke();
-          for (const m of g.marks) {
-            const p = P(m.p, w, h);
-            ctx.fillStyle = m.strong ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.35)";
-            ctx.beginPath();
-            ctx.arc(p.sx, p.sy, m.strong ? 3 : 1.5, 0, Math.PI * 2);
-            ctx.fill();
-            if (labelsOn || m.strong) {
-              ctx.font = `${m.strong ? "600 " : ""}10px sans-serif`;
-              ctx.fillText(m.text, p.sx, p.sy + 13);
-            }
+        ctx.strokeStyle = arm.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+      // Ring names along the journal arm, center out.
+      ctx.font = "10px sans-serif";
+      if (!focused)
+        RINGS.forEach((ring, i) => {
+          const th = (i + 0.5) * TURNS;
+          const r = 24 + 34 * th;
+          const p = project(Math.cos(th) * r, Math.sin(th) * r, -8, w, h);
+          // The center already says Stardust.
+          if (labelsOn && i > 0) {
+            ctx.fillStyle = "rgba(255,255,255,0.28)";
+            ctx.fillText(RING_LABELS[ring].toUpperCase(), p.sx, p.sy + 14);
           }
-        }
-      }
+          labels.current.push({ ring, sx: p.sx, sy: p.sy + 10 });
+        });
+      // The center: Stardust, or the ring you picked.
+      const core = project(0, 0, 0, w, h);
+      const glow = ctx.createRadialGradient(core.sx, core.sy, 0, core.sx, core.sy, 40 * core.s);
+      glow.addColorStop(0, "rgba(255,255,255,0.9)");
+      glow.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(core.sx, core.sy, 40 * core.s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "600 11px sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.fillText((focused ? RING_LABELS[focused] : "Stardust").toUpperCase(), core.sx, core.sy + 40 * core.s + 14);
 
-      // Lines: pins down to the ground, people to what mentions them.
+      // Lines: the picked person or place to what's tied to it.
       ctx.lineWidth = 1;
       for (const [a, b] of L.lines) {
         const p = P(a, w, h);
         const q = P(b, w, h);
-        ctx.strokeStyle = "rgba(255,255,255,0.12)";
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
         ctx.beginPath();
         ctx.moveTo(p.sx, p.sy);
         ctx.lineTo(q.sx, q.sy);
         ctx.stroke();
       }
 
-      // Stars, far first.
+      // Stars, far first. Unlit ones are faint dust in their places.
       const drawn = L.stars.map((s) => ({ s, p: P(s, w, h) })).sort((a, b) => a.p.depth - b.p.depth);
       hit.current = [];
       for (const { s, p } of drawn) {
         const [r, gg, b] = s.rgb ?? (s.e.type === "person" ? [235, 235, 245] : STAR[s.e.kind]);
-        const bright = 1 - 0.72 * s.t;
-        const size = (s.big ? 6 : 2.5 + 6 * (1 - s.t)) * Math.max(0.5, p.s);
-        const glow = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, size * 3);
-        glow.addColorStop(0, `rgba(${r},${gg},${b},${0.55 * bright})`);
-        glow.addColorStop(1, `rgba(${r},${gg},${b},0)`);
-        ctx.fillStyle = glow;
+        if (!s.lit) {
+          ctx.fillStyle = `rgba(${r},${gg},${b},0.16)`;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, 1.6 * Math.max(0.6, p.s), 0, Math.PI * 2);
+          ctx.fill();
+          hit.current.push({ s, sx: p.sx, sy: p.sy, r: 6 });
+          continue;
+        }
+        const size = starSize(s) * Math.max(0.5, p.s);
+        const picked = s.e.id === picking;
+        const halo = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, size * 3);
+        halo.addColorStop(0, `rgba(${r},${gg},${b},${0.55 * s.glow})`);
+        halo.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+        ctx.fillStyle = halo;
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, size * 3, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = `rgba(${r},${gg},${b},${bright})`;
+        ctx.fillStyle = `rgba(${r},${gg},${b},${0.25 + 0.75 * s.glow})`;
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, size, 0, Math.PI * 2);
         ctx.fill();
+        if (picked) {
+          ctx.strokeStyle = "rgba(255,255,255,0.9)";
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, size + 4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         hit.current.push({ s, sx: p.sx, sy: p.sy, r: Math.max(8, size * 1.6) });
       }
 
-      // Names: big stars, soon-to-go stars, or everything when there are few.
+      // Names of lit stars: big or bright ones, or all when there are few.
       // Most important first; a name that would sit on another is skipped
       // (hover still shows it).
       if (labelsOn) {
+        const lit = drawn.filter(({ s }) => s.lit);
         const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
-        const ranked = drawn
-          .filter(({ s }) => s.big || s.t < 0.45 || L.stars.length <= 12)
-          .sort((a, b) => Number(Boolean(b.s.big)) - Number(Boolean(a.s.big)) || a.s.t - b.s.t || b.p.depth - a.p.depth);
+        const ranked = lit
+          .filter(({ s }) => s.big || s.glow > 0.55 || lit.length <= 12)
+          .sort((a, b) => Number(b.s.e.id === picking) - Number(a.s.e.id === picking) || Number(Boolean(b.s.big)) - Number(Boolean(a.s.big)) || b.s.glow - a.s.glow || b.p.depth - a.p.depth);
         for (const { s, p } of ranked) {
-          const strong = s.big || s.t < 0.45;
+          const strong = s.big || s.glow > 0.55;
           ctx.font = `${strong ? "600 " : ""}11px sans-serif`;
           const text = shortTitle(s.label ?? s.e.title, s.label ? 34 : 24);
-          const size = (s.big ? 6 : 2.5 + 6 * (1 - s.t)) * Math.max(0.5, p.s);
+          const size = starSize(s) * Math.max(0.5, p.s);
           const tw = ctx.measureText(text).width;
-          const y = p.sy - size - 6;
-          const box = { x0: p.sx - tw / 2 - 2, y0: y - 11, x1: p.sx + tw / 2 + 2, y1: y + 3 };
-          if (taken.some((t) => box.x0 < t.x1 && box.x1 > t.x0 && box.y0 < t.y1 && box.y1 > t.y0)) continue;
+          // Above the star, or below it if that spot is taken.
+          const spot = [p.sy - size - 6, p.sy + size + 14]
+            .map((y) => ({ y, box: { x0: p.sx - tw / 2 - 2, y0: y - 11, x1: p.sx + tw / 2 + 2, y1: y + 3 } }))
+            .find(({ box }) => !taken.some((t) => box.x0 < t.x1 && box.x1 > t.x0 && box.y0 < t.y1 && box.y1 > t.y0));
+          if (!spot) continue;
+          const { y, box } = spot;
           taken.push(box);
-          ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.55 * (1 - 0.72 * s.t)})`;
+          ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.55 * s.glow})`;
           ctx.fillText(text, p.sx, y);
         }
       }
@@ -406,7 +381,11 @@ export function Cosmos({
           if (d && !d.moved) {
             const { x, y } = local(ev);
             const e = at(x, y);
-            if (e) onOpen(e);
+            // In People and Places, the first tap on a person or place
+            // lights what's tied to it; tapping it again opens it.
+            if (e && canPick(mode, e) && pick !== e.id) setPicked({ view: mode, id: e.id });
+            else if (e) onOpen(e);
+            else if (pick) setPicked(null);
             else {
               // A ring's name: make it the center.
               const l = labels.current.find((l) => Math.abs(l.sx - x) < 60 && Math.abs(l.sy - y) < 10);
@@ -431,8 +410,8 @@ export function Cosmos({
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-white/70 sm:gap-x-4 sm:text-[11px]">
         {mode === "resources" ? (
           <>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(140,220,160)" }} /> Have arm</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(240,150,120)" }} /> Need arm</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(140,220,160)" }} /> Have</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: "rgb(240,150,120)" }} /> Need</span>
           </>
         ) : (
           <>
@@ -443,6 +422,16 @@ export function Cosmos({
           </>
         )}
         <span className="hidden sm:inline">{VIEW_HINT[mode]}</span>
+        {mode === "places" && (
+          <button type="button" onClick={nearMe} aria-pressed={Boolean(here)} className={`pointer-events-auto rounded-full border px-2 ${here ? "border-white bg-white text-black" : "border-white/30 text-white/80 hover:text-white"}`}>
+            {locating ? "Finding you…" : here ? "Near me ×" : "Near me"}
+          </button>
+        )}
+        {pick && (
+          <button type="button" onClick={() => setPicked(null)} className="pointer-events-auto rounded-full border border-white/30 px-2 text-white/80 hover:text-white">
+            Tap again to open · Clear ×
+          </button>
+        )}
         {lay.note && <span className="text-white/55">{lay.note}</span>}
         <span className="hidden text-white/45 sm:inline">Drag to turn · scroll or pinch to zoom</span>
       </div>
@@ -502,7 +491,7 @@ export function Cosmos({
             Aa
           </button>
         )}
-        <button type="button" aria-label="Reset view" onClick={() => Object.assign(cam.current, START[mode], { zoom: 1 })} className="h-9 w-9 border-t border-white/20 text-xs hover:bg-white/10">⟲</button>
+        <button type="button" aria-label="Reset view" onClick={() => Object.assign(cam.current, START, { zoom: 1 })} className="h-9 w-9 border-t border-white/20 text-xs hover:bg-white/10">⟲</button>
       </div>
       {lay.empty && <p className="pointer-events-none absolute inset-x-8 top-1/2 text-center text-sm text-white/60">{lay.empty}</p>}
     </div>

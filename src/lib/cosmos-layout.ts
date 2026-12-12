@@ -1,24 +1,36 @@
-// Where each star sits, for each way of looking at the cosmos. Pure math,
-// no drawing. Every view keeps the five rings:
-//   Spiral and Resources: rings run along the arms, center out.
-//   Places, Time, People: rings are height. Home & basic needs is the
-//   ground, Stardust is the sky.
+// Where each star sits, and how bright it is. Pure math, no drawing.
+//
+// One galaxy for every view. Three arms (journal, shared, note); along each
+// arm, center out, the five rings: Stardust, Love, Play, Work, Home. A star
+// never moves when the view changes. The view only decides which stars light
+// up and what their brightness means:
+//   All:       everything; brightness is time (soon to let go is brightest).
+//   Places:    places and what mentions them; brightness is nearness.
+//   Time:      events; brightness is how soon.
+//   People:    people; brightness is how often they're mentioned.
+//   Resources: haves and needs; needs shine brighter.
+// Everything else fades to faint dust, so you still see where things sit.
 
-import { RINGS, RING_LABELS, type Entry, type Ring } from "./entries";
+import { RINGS, type Entry, type Ring } from "./entries";
 import type { CosmosView } from "./settings";
 
 export type P3 = { x: number; y: number; z: number };
-export type Star = P3 & { e: Entry; t: number; big?: boolean; label?: string; rgb?: readonly [number, number, number] };
-export type Guide =
-  | { kind: "arms"; arms: number[]; names: string[]; colors: string[]; ringLabels: boolean; legendOnly?: boolean }
-  | { kind: "layers"; radius: number }
-  | { kind: "calendar"; path: P3[]; marks: { p: P3; text: string; strong?: boolean }[] };
-export type Layout = { stars: Star[]; guide: Guide; lines: [P3, P3][]; empty: string | null; note: string | null };
+export type Star = P3 & {
+  e: Entry;
+  t: number; // time scale: 0 = archives now, 1 = lasting
+  lit: boolean;
+  glow: number; // 0..1, how bright when lit
+  big?: boolean;
+  label?: string;
+  rgb?: readonly [number, number, number];
+};
+export type Layout = { stars: Star[]; lines: [P3, P3][]; empty: string | null; note: string | null };
+export type Here = { lat: number; lng: number } | null;
 
 export const TURNS = 1.6; // radians of arm per ring
-const KIND_ARM = { journal: 0, shared: (2 * Math.PI) / 3, note: (4 * Math.PI) / 3 } as const;
+export const KIND_ARM = { journal: 0, shared: (2 * Math.PI) / 3, note: (4 * Math.PI) / 3 } as const;
 const HORIZON_H = 24 * 365 * 10;
-export const LAYER_GAP = 60;
+const DAY = 86_400_000;
 
 export function hash(s: string): number {
   let h = 2166136261;
@@ -33,180 +45,168 @@ export function timeScale(e: Entry): number {
   return Math.min(0.95, Math.log1p(h) / Math.log1p(HORIZON_H));
 }
 
-// Height of a ring's layer: Stardust on top, Home at the ground.
-export const layerZ = (ring: Ring) => (2 - RINGS.indexOf(ring)) * LAYER_GAP;
-export const LAYERS = RINGS.map((r) => ({ ring: r, z: layerZ(r), label: RING_LABELS[r] }));
-
-function armStar(e: Entry, focus: Ring | null, arm: number): Star {
+function place(e: Entry, focus: Ring | null): P3 {
   const ring = RINGS.indexOf(e.ring);
   const j = hash(e.id);
   const theta = focus ? (0.15 + j * (RINGS.length - 0.3)) * TURNS : (ring + 0.15 + j * 0.7) * TURNS;
   const r = 24 + 34 * theta;
   const spread = (hash(e.id + "s") - 0.5) * 18;
-  const t = timeScale(e);
-  return { e, t, x: Math.cos(theta + arm) * r + spread, y: Math.sin(theta + arm) * r + spread, z: t * 160 - 20 };
+  const arm = KIND_ARM[e.kind];
+  // Flat like a galaxy, with a little thickness. Time is brightness, not height.
+  return { x: Math.cos(theta + arm) * r + spread, y: Math.sin(theta + arm) * r + spread, z: (hash(e.id + "z") - 0.5) * 14 };
 }
 
-const jitter = (id: string, k: number) => ({ dx: (hash(id + "x") - 0.5) * k, dy: (hash(id + "y") - 0.5) * k });
+function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
 
-export function layout(view: CosmosView, all: Entry[], focus: Ring | null, links: { from: string; to: string }[]): Layout {
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+// Tapping a star in these views picks it first (lights what's tied to it);
+// a second tap opens it.
+export function canPick(view: CosmosView, e: Entry): boolean {
+  return (view === "people" && e.type === "person") || (view === "places" && e.type === "place");
+}
+
+export function layout(
+  view: CosmosView,
+  all: Entry[],
+  focus: Ring | null,
+  links: { from: string; to: string }[],
+  pick: string | null = null,
+  here: Here = null,
+): Layout {
   const entries = all.filter((e) => !e.archived && (!focus || e.ring === focus));
-  const ringArms = { kind: "arms" as const, ringLabels: !focus };
+  const base = entries.map((e) => ({ e, t: timeScale(e), ...place(e, focus), lit: false, glow: 0 }) as Star);
+  const byId = new Map(base.map((s) => [s.e.id, s]));
+  const tied = (id: string) => new Set(links.flatMap((l) => (l.from === id ? [l.to] : l.to === id ? [l.from] : [])));
+  const linesTo = (id: string, ids: Iterable<string>): [P3, P3][] => {
+    const a = byId.get(id);
+    if (!a) return [];
+    return [...ids].map((k) => byId.get(k)).filter((b): b is Star => Boolean(b)).map((b) => [a, b]);
+  };
+  const out = (lines: [P3, P3][], empty: string | null, note: string | null = null): Layout => ({
+    stars: base,
+    lines,
+    empty: base.some((s) => s.lit) ? null : empty,
+    note,
+  });
 
   if (view === "spiral") {
-    return {
-      // Three arms: journal (you), shared (us), note (other).
-      stars: entries.map((e) => armStar(e, focus, KIND_ARM[e.kind])),
-      guide: {
-        ...ringArms,
-        arms: [KIND_ARM.journal, KIND_ARM.shared, KIND_ARM.note],
-        names: ["Journal", "Shared", "Note"],
-        colors: ["rgba(246,197,107,0.18)", "rgba(180,150,240,0.18)", "rgba(127,179,255,0.18)"],
-        legendOnly: true,
-      },
-      lines: [],
-      empty: entries.length ? null : "Write something and it becomes a star.",
-      note: null,
-    };
-  }
-
-  if (view === "resources") {
-    const res = entries.filter((e) => e.type === "resource");
-    return {
-      stars: res.map((e) => ({
-        ...armStar(e, focus, e.haveNeed === "need" ? Math.PI : 0),
-        label: `${e.haveNeed === "need" ? "Need" : "Have"}: ${e.title}`,
-        rgb: e.haveNeed === "need" ? ([240, 150, 120] as const) : ([140, 220, 160] as const),
-      })),
-      guide: { ...ringArms, arms: [0, Math.PI], names: ["Have", "Need"], colors: ["rgba(140,220,160,0.22)", "rgba(240,150,120,0.22)"] },
-      lines: [],
-      empty: res.length ? null : "No resources yet. Make a card a Resource (something you have or need) and it shows here.",
-      note: null,
-    };
-  }
-
-  if (view === "places") {
-    const byId = new Map(all.map((e) => [e.id, e]));
-    const pinned = all.filter((e) => e.lat !== null && e.lng !== null && !e.archived);
-    if (pinned.length === 0) {
-      return { stars: [], guide: { kind: "layers", radius: 200 }, lines: [], empty: "No places yet. Make a Place card and tap Find on map or Use where I am.", note: null };
+    for (const s of base) {
+      s.lit = true;
+      s.glow = 1 - 0.72 * s.t;
     }
-    // Flat map around the middle of your places, scaled to fit.
-    const lat0 = pinned.reduce((a, e) => a + e.lat!, 0) / pinned.length;
-    const lng0 = pinned.reduce((a, e) => a + e.lng!, 0) / pinned.length;
-    const kx = 111 * Math.cos((lat0 * Math.PI) / 180);
-    const km = (e: Entry) => ({ x: (e.lng! - lng0) * kx, y: -(e.lat! - lat0) * 111 });
-    const far = Math.max(1, ...pinned.map((e) => Math.hypot(km(e).x, km(e).y)));
-    const scale = 200 / far;
-    const spot = new Map(pinned.map((e) => [e.id, { x: km(e).x * scale, y: km(e).y * scale }]));
-    const stars: Star[] = [];
-    const lines: [P3, P3][] = [];
-    for (const e of entries) {
-      let at = spot.get(e.id);
-      let big = Boolean(at);
-      // Not pinned, but it mentions pinned places: sits among them.
-      if (!at) {
-        const targets = links.filter((l) => l.from === e.id).map((l) => spot.get(l.to)).filter(Boolean) as { x: number; y: number }[];
-        if (targets.length === 0) continue;
-        const { dx, dy } = jitter(e.id, 24);
-        at = { x: targets.reduce((a, p) => a + p.x, 0) / targets.length + dx, y: targets.reduce((a, p) => a + p.y, 0) / targets.length + dy };
-        big = false;
-      }
-      const z = layerZ(e.ring);
-      stars.push({ e, t: timeScale(e), x: at.x, y: at.y, z, big, label: big ? (e.placeArea ? `${e.title} · ${e.placeArea}` : e.title) : undefined });
-      // A pin: a faint line down to the ground.
-      lines.push([{ x: at.x, y: at.y, z }, { x: at.x, y: at.y, z: layerZ("home") - 10 }]);
-    }
-    const unpinned = all.filter((e) => !e.archived && e.type === "place" && e.lat === null && byId.has(e.id)).length;
-    return {
-      stars,
-      guide: { kind: "layers", radius: 230 },
-      lines,
-      empty: stars.length ? null : "Nothing pinned in this ring.",
-      note: `Across about ${Math.max(1, Math.round(far * 2))} km.${unpinned ? ` ${unpinned} place${unpinned === 1 ? " has" : "s have"} no pin yet.` : ""}`,
-    };
+    return out([], "Write something and it becomes a star.");
   }
 
   if (view === "time") {
-    // A year clock that spirals: one turn a year, months around it like
-    // hours, today at the top, the future winding out. Last month inside, faint.
-    const DAY = 86_400_000;
     const now = Date.now();
-    const days = (iso: string) => (new Date(iso).getTime() - now) / DAY;
-    // Time is stretched near today so this week and next have room; the
-    // month marks show the stretch.
-    const warp = (d: number) => Math.sign(d) * 365 * Math.pow(Math.abs(d) / 365, 0.6);
-    const rOf = (d: number) => 70 + 0.45 * (warp(d) + 365 * Math.pow(31 / 365, 0.6));
-    const aOf = (d: number) => (warp(d) / 365) * Math.PI * 2 - Math.PI / 2;
-    const pt = (d: number, z = layerZ("home") - 12): P3 => ({ x: Math.cos(aOf(d)) * rOf(d), y: Math.sin(aOf(d)) * rOf(d), z });
-    const events = entries.filter((e) => e.startsAt && days(e.startsAt) >= -31 && days(e.startsAt) <= 366);
-    const path: P3[] = [];
-    for (let d = -31; d <= 366; d += 1) path.push(pt(d));
-    const marks: { p: P3; text: string; strong?: boolean }[] = [{ p: pt(0), text: "TODAY", strong: true }];
-    const first = new Date();
-    for (let m = 0; m <= 12; m++) {
-      const at = new Date(first.getFullYear(), first.getMonth() + m, 1);
-      const d = (at.getTime() - now) / DAY;
-      if (d < -31 || d > 366) continue;
-      marks.push({ p: pt(d), text: at.toLocaleString(undefined, { month: "short" }).toUpperCase() });
+    let unDated = 0;
+    for (const s of base) {
+      if (s.e.type !== "event") continue;
+      s.lit = true;
+      if (!s.e.startsAt) {
+        unDated++;
+        s.glow = 0.3;
+        continue;
+      }
+      const d = (new Date(s.e.startsAt).getTime() - now) / DAY;
+      const over = (new Date(s.e.endsAt ?? s.e.startsAt).getTime() - now) / DAY < 0;
+      // Today brightest, fading over the year; past events dim.
+      s.glow = over ? 0.18 : Math.max(0.3, 1 - (0.7 * Math.log1p(Math.max(0, d))) / Math.log1p(365));
+      s.big = !over && d <= 14;
+      s.label = `${shortDate(s.e.startsAt)} · ${s.e.title}`;
     }
-    const stars: Star[] = events.map((e) => {
-      const d = days(e.startsAt!);
-      const p = pt(d, layerZ(e.ring));
-      // Past events fade; the next two weeks shine.
-      const t = d < 0 ? 0.9 : Math.min(0.85, d / 60);
-      return { e, t, ...p, big: d >= 0 && d <= 14 };
-    });
-    const lines: [P3, P3][] = stars.map((s) => [{ x: s.x, y: s.y, z: s.z }, { x: s.x, y: s.y, z: layerZ("home") - 12 }]);
-    const unDated = entries.filter((e) => e.type === "event" && !e.startsAt).length;
-    return {
-      stars,
-      guide: { kind: "calendar", path, marks },
+    return out([], "No events yet. Make a card an Event and give it a date.", unDated ? `${unDated} event${unDated === 1 ? " has" : "s have"} no date yet.` : null);
+  }
+
+  if (view === "resources") {
+    for (const s of base) {
+      if (s.e.type !== "resource") continue;
+      const need = s.e.haveNeed === "need";
+      s.lit = true;
+      s.glow = need ? 1 : 0.6;
+      s.big = need;
+      s.rgb = need ? [240, 150, 120] : [140, 220, 160];
+      s.label = `${need ? "Need" : "Have"}: ${s.e.title}`;
+    }
+    return out([], "No resources yet. Make a card a Resource (something you have or need) and it shows here.");
+  }
+
+  if (view === "people") {
+    const count = new Map<string, number>();
+    for (const l of links) count.set(l.to, (count.get(l.to) ?? 0) + 1);
+    const people = base.filter((s) => s.e.type === "person");
+    const most = Math.max(1, ...people.map((s) => count.get(s.e.id) ?? 0));
+    for (const s of people) {
+      const n = count.get(s.e.id) ?? 0;
+      s.lit = true;
+      s.glow = 0.4 + 0.6 * (n / most);
+      s.big = true;
+      s.rgb = [235, 235, 245];
+      s.label = n ? `${s.e.title} · ${n}` : s.e.title;
+    }
+    let lines: [P3, P3][] = [];
+    if (pick && byId.get(pick)?.e.type === "person") {
+      const ids = tied(pick);
+      for (const id of ids) {
+        const s = byId.get(id);
+        if (s && !s.lit) {
+          s.lit = true;
+          s.glow = 0.9;
+        }
+      }
+      lines = linesTo(pick, ids);
+    }
+    const lonely = people.filter((s) => !count.get(s.e.id)).length;
+    return out(
       lines,
-      empty: events.length ? null : "No events in the next year. Make a card an Event and give it a date.",
-      note: unDated ? `${unDated} event${unDated === 1 ? " has" : "s have"} no date yet.` : null,
-    };
+      "No people yet. Make a Person card, then write @their name anywhere.",
+      lonely ? `${lonely} ${lonely === 1 ? "person isn't" : "people aren't"} mentioned yet. Write @name in a card.` : null,
+    );
   }
 
-  // People: each person a bright star on their ring's layer; the cards that
-  // @mention them gather around, with faint lines.
-  const people = entries.filter((e) => e.type === "person");
-  if (people.length === 0) {
-    return { stars: [], guide: { kind: "layers", radius: 200 }, lines: [], empty: "No people yet. Make a Person card, then write @their name anywhere.", note: null };
+  // Places.
+  const pickStar = pick ? byId.get(pick) : undefined;
+  const from = pickStar && pickStar.e.lat !== null && pickStar.e.lng !== null ? { lat: pickStar.e.lat, lng: pickStar.e.lng } : here;
+  const placeIds = new Set(base.filter((s) => s.e.type === "place").map((s) => s.e.id));
+  const mentionsPlace = new Set(links.filter((l) => placeIds.has(l.to)).map((l) => l.from));
+  let noPin = 0;
+  for (const s of base) {
+    const e = s.e;
+    const pinned = e.lat !== null && e.lng !== null;
+    const isPlace = e.type === "place";
+    if (!isPlace && !pinned && !e.placeArea && !mentionsPlace.has(e.id)) continue;
+    s.lit = true;
+    if (isPlace && !pinned) noPin++;
+    if (isPlace) {
+      s.big = true;
+      s.label = e.placeArea && e.placeArea !== e.title ? `${e.title} · ${e.placeArea}` : e.title;
+    }
+    // Nearness: to the place you picked, or to you. Without either, places
+    // shine most, then cards with a place, then cards that mention one.
+    if (from && pinned) s.glow = Math.max(0.15, 1 / (1 + km(from, { lat: e.lat!, lng: e.lng! }) / 2));
+    else if (from) s.glow = 0.2;
+    else s.glow = isPlace ? 0.95 : pinned || e.placeArea ? 0.7 : 0.45;
   }
-  const count = new Map<string, number>();
-  for (const l of links) count.set(l.to, (count.get(l.to) ?? 0) + 1);
-  const ranked = [...people].sort((a, b) => (count.get(b.id) ?? 0) - (count.get(a.id) ?? 0) || a.title.localeCompare(b.title));
-  const spot = new Map<string, { x: number; y: number }>();
-  // A sunflower: the most mentioned near the middle. Few people spread wide.
-  const outer = 50 + 34 * Math.sqrt(Math.max(0, ranked.length - 1));
-  const grow = outer < 180 ? 180 / outer : 1;
-  ranked.forEach((p, i) => {
-    const r = (ranked.length === 1 ? 0 : 50 + 34 * Math.sqrt(i)) * grow;
-    const a = i * 2.39996;
-    spot.set(p.id, { x: Math.cos(a) * r, y: Math.sin(a) * r });
-  });
-  const stars: Star[] = ranked.map((p) => ({ e: p, t: 0.1, ...spot.get(p.id)!, z: layerZ(p.ring), big: true, label: `${p.title}${count.get(p.id) ? ` · ${count.get(p.id)}` : ""}` }));
-  const lines: [P3, P3][] = [];
-  for (const e of entries) {
-    if (e.type === "person") continue;
-    const targets = links.filter((l) => l.from === e.id && spot.has(l.to)).map((l) => ({ ...spot.get(l.to)!, z: layerZ(byRing(people, l.to)) }));
-    if (targets.length === 0) continue;
-    const { dx, dy } = jitter(e.id, 40);
-    const at = { x: targets.reduce((a, p) => a + p.x, 0) / targets.length + dx, y: targets.reduce((a, p) => a + p.y, 0) / targets.length + dy, z: layerZ(e.ring) };
-    stars.push({ e, t: timeScale(e), ...at });
-    for (const p of targets) lines.push([at, p]);
+  let lines: [P3, P3][] = [];
+  if (pickStar) {
+    const ids = tied(pickStar.e.id);
+    for (const id of ids) {
+      const s = byId.get(id);
+      if (!s) continue;
+      s.lit = true;
+      s.glow = Math.max(s.glow, 0.9);
+    }
+    pickStar.glow = 1;
+    lines = linesTo(pickStar.e.id, ids);
   }
-  const lonely = people.filter((p) => !count.get(p.id)).length;
-  return {
-    stars,
-    guide: { kind: "layers", radius: outer * grow + 40 },
+  return out(
     lines,
-    empty: null,
-    note: lonely ? `${lonely} ${lonely === 1 ? "person isn't" : "people aren't"} mentioned yet. Write @name in a card.` : null,
-  };
-}
-
-function byRing(list: Entry[], id: string): Ring {
-  return list.find((e) => e.id === id)?.ring ?? "people";
+    "No places yet. Make a Place card, or give a card a neighborhood.",
+    noPin ? `${noPin} place${noPin === 1 ? " has" : "s have"} no pin yet, so nearness can't count ${noPin === 1 ? "it" : "them"}.` : null,
+  );
 }

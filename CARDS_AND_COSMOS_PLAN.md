@@ -21,11 +21,12 @@
 - Places: "Neighborhood, city" first (suggested from your earlier places), "Add an exact
   address" is a link. Pins come from "Find on map" (OpenStreetMap, asked from our server)
   or "Use where I am". Events also keep a "Where" (neighborhood).
-- Cosmos views keep the five rings: Places, Time and People use height (Home & basic needs at
-  the ground, Stardust in the sky); Resources is the spiral with Have and Need arms. Spiral
-  now has three arms: Journal (you), Shared (us), Note (other).
-- Time is a spiral year clock: one turn a year, today at the top, the next weeks stretched
-  so they have room.
+- Cosmos views (changed 2026-12-11 at Sage's call): one galaxy for every view. Three arms
+  (Journal, Shared, Note), rings center out, stars never move. A view only changes which
+  stars light up and what brightness means; the rest fade to dust. All: time to archive.
+  Places: nearness (to you with Near me, or to a tapped place). Time: events, how soon.
+  People: how often mentioned; tap a person to light their cards. Resources: needs brighter
+  than haves. Real map and calendar order live in search (Near me, Upcoming, This week).
 - Shared cards: invite only people you've matched with. Members read and reply; only the
   owner edits. They show under Connections → Shared with you, and in Search mine.
 
