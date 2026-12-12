@@ -34,7 +34,7 @@ function shortTitle(t: string, max = 26): string {
 }
 const zoomBy = (v: { zoom: number }, k: number) => (v.zoom = Math.min(6, Math.max(0.4, v.zoom * k)));
 
-export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: ringNames = true, onToggleLabels }: { entries: Entry[]; hits?: Hits; fresh?: string | null; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void }) {
+export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFocus, onOpen, labels: ringNames = true, onToggleLabels }: { entries: Entry[]; hits?: Hits; fresh?: string | null; focus?: Ring | null; onFocus: (r: Ring | null) => void; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cam = useRef({ ...START });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -44,7 +44,6 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
   const nameBoxes = useRef<{ e: Entry; x0: number; y0: number; x1: number; y1: number }[]>([]);
   const [hover, setHover] = useState<{ e: Entry; x: number; y: number } | null>(null);
   const dust = useRef<{ x: number; y: number; z: number; a: number }[]>([]);
-  const [focus, setFocus] = useState<Ring | null>(null);
   const ringSpots = useRef<{ ring: Ring | null; x0: number; y0: number; x1: number; y1: number }[]>([]);
   const stars = useMemo(() => layout(entries, hits, focus), [entries, hits, focus]);
   const state = useRef({ ringNames, stars, searching: Boolean(hits), fresh, focus });
@@ -328,7 +327,7 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
             const e = at(x, y, ev.pointerType === "mouse" ? 14 : 24);
             const ring = ringSpots.current.find((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
             if (e) onOpen(e);
-            else if (ring) setFocus(ring.ring === focus ? null : ring.ring);
+            else if (ring) onFocus(ring.ring === focus ? null : ring.ring);
           }
         }}
         onPointerLeave={() => setHover(null)}
@@ -353,7 +352,7 @@ export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: rin
         )}
         <button type="button" aria-label="Back to the start" title="Back to the start" onClick={() => {
             Object.assign(cam.current, START);
-            setFocus(null);
+            onFocus(null);
           }} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-sm hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
           ⟲
         </button>

@@ -64,5 +64,4 @@ export function readQuery(q: string): CosmosQuery {
   return { words, who, when, ring, near };
 }
 
-// Suggestions under the empty box: tap instead of type.
-export const SUGGESTIONS = ["Thoughts", "This week", "Events", "People", "Places", "Near me"] as const;
+

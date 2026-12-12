@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
-import type { Entry, Kind, Ring, Scored } from "@/lib/entries";
+import { RING_LABELS, type Entry, type Kind, type Ring, type Scored } from "@/lib/entries";
 import type { CardType, When } from "@/lib/cards";
-import { readQuery, SUGGESTIONS } from "@/lib/cosmos-search";
+import { readQuery } from "@/lib/cosmos-search";
 import type { Hits } from "@/lib/cosmos-layout";
 import { Cosmos } from "./Cosmos";
 import { DictionaryPopup } from "./DictionaryPopup";
@@ -37,8 +37,6 @@ type Directive =
 
 const MARK = "\u001e";
 const STAR_RGB = { journal: "rgb(246,197,107)", shared: "rgb(180,150,240)", note: "rgb(127,179,255)" } as const;
-const TYPE_WORD: Record<CardType, string> = { thought: "thoughts", person: "people", place: "places", event: "events", org: "orgs", resource: "resources" };
-const WHEN_WORD: Partial<Record<When, string>> = { week: "this week", upcoming: "upcoming", archived: "archived" };
 
 type SpeechLike = {
   lang: string;
@@ -53,6 +51,21 @@ type SpeechLike = {
 function speech(): (new () => SpeechLike) | undefined {
   const w = window as unknown as { SpeechRecognition?: new () => SpeechLike; webkitSpeechRecognition?: new () => SpeechLike };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+}
+
+const TYPE_FILTERS: [CardType, string][] = [["thought", "Thoughts"], ["person", "People"], ["place", "Places"], ["event", "Events"], ["org", "Orgs"], ["resource", "Resources"]];
+function chip(on: boolean, label: string, onClick: () => void) {
+  return (
+    <button
+      key={label}
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`shrink-0 rounded-full border px-3 py-1 text-xs ${on ? "border-[rgb(var(--sky-ink)/0.6)] bg-[rgb(var(--sky-ink))] text-[var(--sky-bg)]" : "border-[rgb(var(--sky-ink)/0.15)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink)/0.65)] hover:text-[rgb(var(--sky-ink))]"}`}
+    >
+      {label}
+    </button>
+  );
 }
 
 const pill = "rounded-full border border-[rgb(var(--sky-ink)/0.25)] bg-[var(--sky-glass)] px-4 py-2 text-sm text-[rgb(var(--sky-ink)/0.90)] backdrop-blur hover:border-[rgb(var(--sky-ink)/0.60)] hover:text-[rgb(var(--sky-ink))]";
@@ -79,17 +92,35 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const [found, setFound] = useState<{ key: string; items: Scored[] } | null>(null);
   const [spot, setSpot] = useState<{ lat: number; lng: number } | null>(null);
   const [searchNote, setSearchNote] = useState("");
-  const query = useMemo(() => readQuery(q), [q]);
-  // Filter taps add or remove their word in the box, so they stack:
-  // Only me + Thoughts + This week reads "mine thoughts this week".
-  const hasWord = (w: string) => new RegExp(`(^|\\s)${w}(\\s|$)`, "i").test(q.trim());
-  const toggleWord = (w: string) =>
-    setQ((cur) => {
-      const re = new RegExp(`(^|\\s)${w}(?=\\s|$)`, "i");
-      const t = cur.trim();
-      return (re.test(t) ? t.replace(re, " ") : `${t} ${w}`).replace(/\s+/g, " ").trim();
-    });
-  const searchKey = q.trim() ? JSON.stringify([query, query.near ? spot : null, reloadKey]) : "";
+  // Filters are their own buttons and stay on while you type. Typed words
+  // that are filter words on their own ("this week", "mine") still work.
+  const [fWho, setFWho] = useState<Kind | null>(null);
+  const [fType, setFType] = useState<CardType | null>(null);
+  const [fWeek, setFWeek] = useState(false);
+  const [fNear, setFNear] = useState(false);
+  const [ring, setRing] = useState<Ring | null>(null);
+  const typed = useMemo(() => readQuery(q), [q]);
+  const query = useMemo(
+    () => ({
+      words: typed.words,
+      who: fWho ?? typed.who,
+      type: fType,
+      when: fWeek ? ("week" as When) : typed.when,
+      ring: ring ?? typed.ring,
+      near: fNear || typed.near,
+    }),
+    [typed, fWho, fType, fWeek, fNear, ring],
+  );
+  const filtering = Boolean(fWho || fType || fWeek || fNear || ring);
+  const clearAll = () => {
+    setQ("");
+    setFWho(null);
+    setFType(null);
+    setFWeek(false);
+    setFNear(false);
+    setRing(null);
+  };
+  const searchKey = q.trim() || filtering ? JSON.stringify([query, query.near ? spot : null, reloadKey]) : "";
   const results = searchKey && found?.key === searchKey ? found.items : null;
   const hits: Hits = useMemo(() => (results ? new Map(results.map((r) => [r.id, r.score ?? 1])) : null), [results]);
 
@@ -152,6 +183,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
     const p = new URLSearchParams({ when: query.when });
     if (query.words) p.set("q", query.words);
     if (query.ring) p.set("ring", query.ring);
+    if (query.type) p.set("type", query.type);
     if (query.near && spot) {
       p.set("lat", spot.lat.toFixed(4));
       p.set("lng", spot.lng.toFixed(4));
@@ -172,8 +204,10 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
     else if (d.type === "list" && d.scope === "notes") setView({ v: "notes", q: d.q, f: { types: d.types ?? [], rings: d.rings ?? [], when: d.when ?? "open" } });
     else if (d.type === "list") {
       // Sage's search of your cards lights your stars.
-      const words = [d.q, ...(d.types ?? []).map((t) => TYPE_WORD[t]), d.when ? (WHEN_WORD[d.when] ?? "") : ""].filter(Boolean).join(" ");
-      setQ(words || d.title);
+      setQ(d.q ?? "");
+      setFType(d.types?.length === 1 ? d.types[0] : null);
+      setFWeek(d.when === "week");
+      setRing(d.rings?.length === 1 ? d.rings[0] : null);
       setView({ v: "none" });
     } else if (d.type === "person") setView({ v: "person", id: d.id });
     else setView({ v: "none" });
@@ -274,14 +308,14 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const empty = isLoggedIn && mine !== null && mine.length === 0 && !q;
   return (
     <div className="min-h-screen text-[rgb(var(--sky-ink))]">
-      <Cosmos entries={mine ?? []} hits={hits} fresh={fresh} onOpen={go.open} labels={isLoggedIn && settings.labels} onToggleLabels={isLoggedIn ? () => setSettings({ labels: !settings.labels }) : undefined} />
+      <Cosmos entries={mine ?? []} hits={hits} fresh={fresh} focus={ring} onFocus={setRing} onOpen={go.open} labels={isLoggedIn && settings.labels} onToggleLabels={isLoggedIn ? () => setSettings({ labels: !settings.labels }) : undefined} />
 
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-4 sm:px-8">
         <span />
         <button
           type="button"
           onClick={() => {
-            setQ("");
+            clearAll();
             quiet();
           }}
           className="pointer-events-auto text-center text-sm font-semibold leading-tight tracking-[0.2em] text-[rgb(var(--sky-ink)/0.90)] sm:text-lg sm:tracking-[0.35em]"
@@ -312,34 +346,24 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setQ("")}
-              placeholder="Search my stars"
+              placeholder={filtering ? "Add words, or leave blank" : "Search my stars"}
               aria-label="Search my stars: my cards and ones shared with me"
               className="w-full rounded-full border border-[rgb(var(--sky-ink)/0.20)] bg-[var(--sky-glass)] px-5 py-2.5 text-base text-[rgb(var(--sky-ink))] outline-none backdrop-blur placeholder:text-[rgb(var(--sky-ink)/0.40)] focus:border-[rgb(var(--sky-ink)/0.60)]"
             />
-            {q && (
-              <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 px-2 text-lg leading-none text-[rgb(var(--sky-ink)/0.60)] hover:text-[rgb(var(--sky-ink))]">
+            {(q || filtering) && (
+              <button type="button" onClick={clearAll} aria-label="Clear search and filters" className="absolute right-3 top-1/2 -translate-y-1/2 px-2 text-lg leading-none text-[rgb(var(--sky-ink)/0.60)] hover:text-[rgb(var(--sky-ink))]">
                 ×
               </button>
             )}
           </div>
-          {/* View filters: always here; the one in use is lit; tap it again to clear. */}
+          {/* Filters: their own buttons, on until you tap them again. One type at a time. */}
           <div className="pointer-events-auto mt-2 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
-            {SUGGESTIONS.map((sug) => {
-              const on = hasWord(sug.toLowerCase());
-              return (
-                <button
-                  key={sug}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggleWord(sug.toLowerCase())}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-xs ${on ? "border-[rgb(var(--sky-ink)/0.6)] bg-[rgb(var(--sky-ink))] text-[var(--sky-bg)]" : "border-[rgb(var(--sky-ink)/0.15)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink)/0.65)] hover:text-[rgb(var(--sky-ink))]"}`}
-                >
-                  {sug}
-                </button>
-              );
-            })}
+            {ring && chip(true, `${RING_LABELS[ring]} ×`, () => setRing(null))}
+            {TYPE_FILTERS.map(([t, label]) => chip(fType === t, label, () => setFType(fType === t ? null : t)))}
+            {chip(fWeek, "This week", () => setFWeek(!fWeek))}
+            {chip(fNear, "Near me", () => setFNear(!fNear))}
           </div>
-          {!q ? null : (
+          {!(q || filtering) ? null : (
             <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
               {results === null ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Looking…</p>
@@ -391,20 +415,13 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       {isLoggedIn && !open && (
         <div className={`fixed left-3 z-10 flex flex-col gap-1 text-xs sm:left-5 ${reply || sending ? "bottom-[12rem]" : "bottom-[9.5rem]"}`}>
           {(["journal", "shared", "note"] as const).map((k) => {
-            const word = k === "journal" ? "mine" : k === "shared" ? "shared" : "public";
-            const on = hasWord(word);
+            const on = fWho === k;
             return (
               <button
                 key={k}
                 type="button"
                 aria-pressed={on}
-                onClick={() => {
-                  // Only one who at a time.
-                  setQ((cur) => {
-                    const rest = cur.replace(/(^|\s)(mine|shared|public)(?=\s|$)/gi, " ").replace(/\s+/g, " ").trim();
-                    return on ? rest : `${rest} ${word}`.trim();
-                  });
-                }}
+                onClick={() => setFWho(on ? null : k)}
                 className={`flex items-center gap-2 rounded-full px-2.5 py-1 text-left backdrop-blur ${on ? "bg-[var(--sky-glass)] text-[rgb(var(--sky-ink))] ring-1 ring-[rgb(var(--sky-ink)/0.4)]" : "text-[rgb(var(--sky-ink)/0.65)] hover:text-[rgb(var(--sky-ink))]"}`}
               >
                 <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: STAR_RGB[k] }} />
