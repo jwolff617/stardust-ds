@@ -151,6 +151,12 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
     }
   };
 
+  // A deleted card leaves the universe at once.
+  const deleted = (id: string) => {
+    setMine((m) => (m ? m.filter((e) => e.id !== id) : m));
+    setReloadKey((k) => k + 1);
+  };
+
   const go: Go = useMemo(
     () => ({
       home: () => setView({ v: "none" }),
@@ -485,7 +491,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
         <div className="fixed inset-0 z-30 overflow-y-auto bg-[var(--sky-glass)] pb-40 pt-16 backdrop-blur-[2px]" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget)}>
           <div className="mx-auto w-full max-w-3xl px-3 sm:px-6" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget.parentElement!)}>
             <div className="rounded-xl bg-[var(--background)] text-[var(--foreground)] shadow-2xl">
-              {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={saved} />}
+              {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={saved} onDeleted={deleted} />}
               {view.v === "read" && <Reader entry={view.entry} go={go} loggedIn={isLoggedIn} flash={flash} />}
               {view.v === "notes" && <NotesList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
               {view.v === "person" && <PersonView key={view.id} id={view.id} go={go} loggedIn={isLoggedIn} flash={flash} />}

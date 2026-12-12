@@ -21,7 +21,7 @@ export type Go = {
 
 // ---- Write or edit one entry ----
 
-export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }: { kind: Kind; entry?: Entry; go: Go; onSaved: (e: Entry) => void; flash: (t: string) => void; startType?: CardType }) {
+export function Editor({ kind: startKind, entry, go, onSaved, onDeleted, flash, startType }: { kind: Kind; entry?: Entry; go: Go; onSaved: (e: Entry) => void; onDeleted?: (id: string) => void; flash: (t: string) => void; startType?: CardType }) {
   const [kind, setKind] = useState<Kind>(entry?.kind ?? (startType === "person" ? "journal" : startKind));
   const [type, setTypeRaw] = useState<CardType>(entry?.type ?? startType ?? "thought");
   const [fields, setFieldsState] = useState<Fields>(() => fieldsOf(entry));
@@ -129,6 +129,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
     if (!saved) return;
     try {
       await api(`/api/entries/${saved.id}`, { method: "DELETE" });
+      onDeleted?.(saved.id);
       flash("Deleted.");
       go.home();
     } catch (err) {
