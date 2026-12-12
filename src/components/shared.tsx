@@ -67,7 +67,7 @@ export function Dot({ kind, size = 8 }: { kind: Kind; size?: number }) {
   return <span aria-hidden className="inline-block shrink-0 rounded-full" style={{ width: size, height: size, background: KIND_COLOR[kind] }} />;
 }
 
-export function Pills<T extends string>({ options, labels, value, onChange, label }: { options: readonly T[]; labels: Record<T, string>; value: T; onChange: (v: T) => void; label: string }) {
+export function Pills<T extends string>({ options, labels, value, onChange, label, colors }: { options: readonly T[]; labels: Record<T, string>; value: T; onChange: (v: T) => void; label: string; colors?: Partial<Record<T, string>> }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
       {options.map((o) => (
@@ -81,6 +81,7 @@ export function Pills<T extends string>({ options, labels, value, onChange, labe
             value === o ? "border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--foreground)] hover:text-[var(--foreground)]"
           }`}
         >
+          {colors?.[o] && <span aria-hidden className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle" style={{ background: colors[o] }} />}
           {labels[o]}
         </button>
       ))}

@@ -46,7 +46,8 @@ export const RING_LABELS: Record<Ring, string> = {
 export const isRing = (r: unknown): r is Ring => typeof r === "string" && (RINGS as readonly string[]).includes(r);
 
 export const isKind = (k: unknown): k is Kind => typeof k === "string" && (KINDS as readonly string[]).includes(k);
-export const DEFAULT_FRAME: Record<Kind, TimeFrame> = { journal: "week", shared: "month", note: "month" };
+// Journals stay until you let them go; shared and public cards fade on their own.
+export const DEFAULT_FRAME: Record<Kind, TimeFrame> = { journal: "life", shared: "month", note: "month" };
 
 const COLS = "id, kind, ring, type, place_area, place_address, lat, lng, starts_at, ends_at, link, have_need, title, body, time_frame, expires_at, archived_at, created_at, updated_at, owner_user_id, owner:profiles!owner_user_id(id, display_name)";
 

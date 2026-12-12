@@ -8,6 +8,11 @@
   --muted: #737373;
   --line: #e5e5e5;
   --soft: #f3f3f3;
+  /* The universe behind everything. Light: a warm pale sky. */
+  --sky-bg: #f4f1ea;
+  --sky-ink: 24 22 20;
+  --sky-glass: rgba(255, 255, 255, 0.72);
+  --sky-mode: light;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -17,6 +22,10 @@
     --muted: #a3a3a3;
     --line: #3a3a3a;
     --soft: #161616;
+    --sky-bg: #05060a;
+    --sky-ink: 255 255 255;
+    --sky-glass: rgba(0, 0, 0, 0.5);
+    --sky-mode: dark;
   }
 }
 
@@ -26,6 +35,10 @@
   --muted: #a3a3a3;
   --line: #3a3a3a;
   --soft: #161616;
+  --sky-bg: #05060a;
+  --sky-ink: 255 255 255;
+  --sky-glass: rgba(0, 0, 0, 0.5);
+  --sky-mode: dark;
 }
 
 @theme inline {

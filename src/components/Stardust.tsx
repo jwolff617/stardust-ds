@@ -55,7 +55,7 @@ function speech(): (new () => SpeechLike) | undefined {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
-const pill = "rounded-full border border-white/25 bg-black/50 px-4 py-2 text-sm text-white/90 backdrop-blur hover:border-white/60 hover:text-white";
+const pill = "rounded-full border border-[rgb(var(--sky-ink)/0.25)] bg-[var(--sky-glass)] px-4 py-2 text-sm text-[rgb(var(--sky-ink)/0.90)] backdrop-blur hover:border-[rgb(var(--sky-ink)/0.60)] hover:text-[rgb(var(--sky-ink))]";
 
 export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: boolean; userName: string | null }) {
   const [view, setView] = useState<Sheet>({ v: "none" });
@@ -92,6 +92,21 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
 
   const needLogin = useCallback(() => flash("Log in first."), [flash]);
   const quiet = useCallback(() => setView({ v: "none" }), []);
+  // Tapping outside a card closes it the way its × does, so your words save.
+  const closeSheet = (sheet: HTMLElement) => {
+    const x = sheet.querySelector<HTMLButtonElement>('header button[aria-label="Close"]');
+    if (x) x.click();
+    else quiet();
+  };
+  // The card you just wrote glows for a moment, so you see where it went.
+  const [fresh, setFresh] = useState<string | null>(null);
+  const saved = (e: Entry) => {
+    setReloadKey((k) => k + 1);
+    if (view.v === "edit" && !view.entry) {
+      setFresh(e.id);
+      setTimeout(() => setFresh((f) => (f === e.id ? null : f)), 6000);
+    }
+  };
 
   const go: Go = useMemo(
     () => ({
@@ -249,8 +264,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const open = view.v !== "none";
   const empty = isLoggedIn && mine !== null && mine.length === 0 && !q;
   return (
-    <div className="min-h-screen text-white">
-      <Cosmos entries={mine ?? []} hits={hits} onOpen={go.open} labels={isLoggedIn && settings.labels} onToggleLabels={isLoggedIn ? () => setSettings({ labels: !settings.labels }) : undefined} />
+    <div className="min-h-screen text-[rgb(var(--sky-ink))]">
+      <Cosmos entries={mine ?? []} hits={hits} fresh={fresh} onOpen={go.open} labels={isLoggedIn && settings.labels} onToggleLabels={isLoggedIn ? () => setSettings({ labels: !settings.labels }) : undefined} />
 
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-4 sm:px-8">
         <span />
@@ -260,22 +275,22 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             setQ("");
             quiet();
           }}
-          className="pointer-events-auto text-center text-sm font-semibold leading-tight tracking-[0.2em] text-white/90 sm:text-lg sm:tracking-[0.35em]"
+          className="pointer-events-auto text-center text-sm font-semibold leading-tight tracking-[0.2em] text-[rgb(var(--sky-ink)/0.90)] sm:text-lg sm:tracking-[0.35em]"
         >
           <span aria-hidden>✦ </span>STARDUST COSMOS<span aria-hidden> ✦</span>
         </button>
-        <div className="pointer-events-auto flex items-center gap-3 justify-self-end text-xs text-white/60">
+        <div className="pointer-events-auto flex items-center gap-3 justify-self-end text-xs text-[rgb(var(--sky-ink)/0.60)]">
           {isLoggedIn ? (
             <>
-              <button type="button" onClick={() => setView({ v: "profile" })} className="max-w-[8rem] truncate hover:text-white">
+              <button type="button" onClick={() => setView({ v: "profile" })} className="max-w-[8rem] truncate hover:text-[rgb(var(--sky-ink))]">
                 {name || "Me"}
               </button>
               <form action={signOut} className="hidden sm:block">
-                <button type="submit" className="uppercase tracking-[0.15em] hover:text-white">Log out</button>
+                <button type="submit" className="uppercase tracking-[0.15em] hover:text-[rgb(var(--sky-ink))]">Log out</button>
               </form>
             </>
           ) : (
-            <Link href="/login" className="uppercase tracking-[0.15em] hover:text-white">Log in</Link>
+            <Link href="/login" className="uppercase tracking-[0.15em] hover:text-[rgb(var(--sky-ink))]">Log in</Link>
           )}
         </div>
       </header>
@@ -288,12 +303,12 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setQ("")}
-              placeholder="Search your stars"
-              aria-label="Search your stars"
-              className="w-full rounded-full border border-white/20 bg-black/50 px-5 py-2.5 text-base text-white outline-none backdrop-blur placeholder:text-white/40 focus:border-white/60"
+              placeholder="Find in your stars"
+              aria-label="Find in your stars"
+              className="w-full rounded-full border border-[rgb(var(--sky-ink)/0.20)] bg-[var(--sky-glass)] px-5 py-2.5 text-base text-[rgb(var(--sky-ink))] outline-none backdrop-blur placeholder:text-[rgb(var(--sky-ink)/0.40)] focus:border-[rgb(var(--sky-ink)/0.60)]"
             />
             {q && (
-              <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 px-2 text-lg leading-none text-white/60 hover:text-white">
+              <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 px-2 text-lg leading-none text-[rgb(var(--sky-ink)/0.60)] hover:text-[rgb(var(--sky-ink))]">
                 ×
               </button>
             )}
@@ -301,33 +316,33 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
           {!q ? (
             <div className="pointer-events-auto mt-2 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
               {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" onClick={() => setQ(s.toLowerCase())} className="shrink-0 rounded-full px-2.5 py-1 text-xs text-white/50 hover:bg-white/10 hover:text-white">
+                <button key={s} type="button" onClick={() => setQ(s.toLowerCase())} className="shrink-0 rounded-full px-2.5 py-1 text-xs text-[rgb(var(--sky-ink)/0.50)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
                   {s}
                 </button>
               ))}
             </div>
           ) : (
-            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-white/10 bg-black/60 backdrop-blur">
+            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
               {results === null ? (
-                <p className="px-4 py-3 text-sm text-white/55">Looking…</p>
+                <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Looking…</p>
               ) : results.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-white/55">Nothing matches. Try other words.</p>
+                <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Nothing matches. Try other words.</p>
               ) : (
                 <ul className="max-h-[26vh] overflow-y-auto py-1">
                   {results.slice(0, 30).map((e) => (
                     <li key={e.id}>
-                      <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-white/10 ${e.archived ? "opacity-60" : ""}`}>
+                      <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
                         <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: STAR_RGB[e.kind] }} />
                         <span className="min-w-0">
-                          <span className="block truncate text-sm text-white">{e.title}</span>
-                          <span className="block truncate text-xs text-white/50">{[cardLine(e), e.archived ? "Archived" : "", e.why?.km != null ? `${e.why.km} km` : ""].filter(Boolean).join(" · ")}</span>
+                          <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title}</span>
+                          <span className="block truncate text-xs text-[rgb(var(--sky-ink)/0.50)]">{[cardLine(e), e.archived ? "Archived" : "", e.why?.km != null ? `${e.why.km} km` : ""].filter(Boolean).join(" · ")}</span>
                         </span>
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
-              {searchNote && query.near && <p className="px-4 pb-2 text-xs text-white/50">{searchNote}</p>}
+              {searchNote && query.near && <p className="px-4 pb-2 text-xs text-[rgb(var(--sky-ink)/0.50)]">{searchNote}</p>}
             </div>
           )}
         </div>
@@ -335,12 +350,12 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
 
       {/* A new universe, or logged out: one quiet line. */}
       {!open && (empty || !isLoggedIn) && (
-        <div className={`pointer-events-none fixed inset-x-6 z-10 flex flex-col items-center gap-4 text-center [text-shadow:0_1px_8px_#000] ${isLoggedIn ? "top-[24%]" : "top-[18%]"}`}>
+        <div className={`pointer-events-none fixed inset-x-6 z-10 flex flex-col items-center gap-4 text-center [text-shadow:0_1px_8px_var(--sky-bg)] ${isLoggedIn ? "top-[24%]" : "top-[18%]"}`}>
           {isLoggedIn ? (
-            <p className="text-base text-white/80">Write something and it becomes a star.</p>
+            <p className="text-base text-[rgb(var(--sky-ink)/0.80)]">Write something and it becomes a star.</p>
           ) : (
             <>
-              <p className="max-w-md text-lg text-white/85">A quiet universe for your thoughts, and a way to find your people.</p>
+              <p className="max-w-md text-lg text-[rgb(var(--sky-ink)/0.85)]">A quiet universe for your thoughts, and a way to find your people.</p>
               <div className="pointer-events-auto flex gap-2">
                 <Link href="/login" className={pill}>
                   Log in or sign up
@@ -357,24 +372,24 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       {/* The three things to do, above Sage. */}
       {isLoggedIn && !open && (
         <nav className={`fixed inset-x-0 z-10 flex justify-center gap-2 px-4 transition-[bottom] ${reply || sending ? "bottom-[9rem]" : "bottom-[6.5rem]"}`}>
-          <button type="button" onClick={() => go.edit("journal")} className={`${pill} border-white/50 font-semibold`}>
+          <button type="button" onClick={() => go.edit("journal")} className={`${pill} border-[rgb(var(--sky-ink)/0.50)] font-semibold`}>
             + Write
           </button>
           <button type="button" onClick={() => setView({ v: "notes", q: "" })} className={pill}>
             Find people
           </button>
           <button type="button" onClick={() => setView({ v: "connections" })} className={pill}>
-            Connections{asked > 0 && <span className="ml-1.5 rounded-full bg-white px-1.5 text-xs text-black">{asked}</span>}
+            Connections{asked > 0 && <span className="ml-1.5 rounded-full bg-[rgb(var(--sky-ink))] px-1.5 text-xs text-[var(--sky-bg)]">{asked}</span>}
           </button>
         </nav>
       )}
 
       {/* A card or page: a clean sheet over the universe. */}
       {open && (
-        <div className="fixed inset-0 z-30 overflow-y-auto bg-black/45 pb-40 pt-16 backdrop-blur-[2px]" onClick={(e) => e.target === e.currentTarget && quiet()}>
-          <div className="mx-auto w-full max-w-3xl px-3 sm:px-6">
+        <div className="fixed inset-0 z-30 overflow-y-auto bg-[var(--sky-glass)] pb-40 pt-16 backdrop-blur-[2px]" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget)}>
+          <div className="mx-auto w-full max-w-3xl px-3 sm:px-6" onClick={(e) => e.target === e.currentTarget && closeSheet(e.currentTarget.parentElement!)}>
             <div className="rounded-xl bg-[var(--background)] text-[var(--foreground)] shadow-2xl">
-              {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={() => setReloadKey((k) => k + 1)} />}
+              {view.v === "edit" && <Editor key={view.key} kind={view.kind} entry={view.entry} go={go} flash={flash} onSaved={saved} />}
               {view.v === "read" && <Reader entry={view.entry} go={go} loggedIn={isLoggedIn} flash={flash} />}
               {view.v === "notes" && <NotesList key={JSON.stringify(view)} go={go} initialQ={view.q} initial={view.f} reloadKey={reloadKey} />}
               {view.v === "person" && <PersonView key={view.id} id={view.id} go={go} loggedIn={isLoggedIn} flash={flash} />}
@@ -387,9 +402,9 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       )}
 
       {/* Sage AI: always there. Type or talk. */}
-      <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-black/55 text-white backdrop-blur">
+      <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink))] backdrop-blur">
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-8">
-          {(reply || sending) && <p className="mb-2 max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-white/75">{reply || "..."}</p>}
+          {(reply || sending) && <p className="mb-2 max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-[rgb(var(--sky-ink)/0.75)]">{reply || "..."}</p>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -401,15 +416,15 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={isLoggedIn ? (listening ? "Listening..." : "Talk or type: journal that..., note..., find...") : "Log in to talk with Sage"}
-              className="min-w-0 flex-1 rounded-full border border-white/20 bg-black/40 px-4 py-2.5 text-white outline-none placeholder:text-white/40 focus:border-white/60"
+              placeholder={isLoggedIn ? (listening ? "Listening..." : "Tell Sage what to write, or ask anything") : "Log in to talk with Sage"}
+              className="min-w-0 flex-1 rounded-full border border-[rgb(var(--sky-ink)/0.20)] bg-[var(--sky-glass)] px-4 py-2.5 text-[rgb(var(--sky-ink))] outline-none placeholder:text-[rgb(var(--sky-ink)/0.40)] focus:border-[rgb(var(--sky-ink)/0.60)]"
             />
             <button
               type="button"
               onClick={toggleMic}
               aria-label={listening ? "Stop listening" : "Talk to Sage"}
               aria-pressed={listening}
-              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border ${listening ? "border-red-500 bg-red-500 text-white" : "border-white/20 hover:border-white/60"}`}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border ${listening ? "border-red-500 bg-red-500 text-white" : "border-[rgb(var(--sky-ink)/0.20)] hover:border-[rgb(var(--sky-ink)/0.60)]"}`}
             >
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <rect x="9" y="3" width="6" height="11" rx="3" />
@@ -418,7 +433,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             </button>
           </form>
           <div className="mt-1.5 flex justify-end">
-            <button type="button" onClick={() => setDict("open")} className="text-[10px] uppercase tracking-[0.2em] text-white/50 hover:text-white">
+            <button type="button" onClick={() => setDict("open")} className="text-[10px] uppercase tracking-[0.2em] text-[rgb(var(--sky-ink)/0.50)] hover:text-[rgb(var(--sky-ink))]">
               Dictionary
             </button>
           </div>

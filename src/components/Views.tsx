@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FRAME, KINDS, RINGS, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring, type Scored } from "@/lib/entries";
+import { DEFAULT_FRAME, KINDS, RING_LABELS, type Connections, type Entry, type Kind, type MyProfile, type Person, type Ring, type Scored } from "@/lib/entries";
 import type { TimeFrame } from "@/lib/time-frames";
-import { CARD_TYPES, TYPE_HINTS, TYPE_LABELS, WHENS, WHEN_LABELS, type CardType, type When } from "@/lib/cards";
+import { CARD_TYPES, guessRing, TYPE_HINTS, TYPE_LABELS, type CardType, type When } from "@/lib/cards";
 import { LinkLists, MentionTextarea } from "./Mentions";
 import { CardFieldsEditor, fieldsOf, payloadOf, sameFields, type Fields } from "./CardFields";
 import { THEMES, THEME_LABELS, useSettings } from "@/lib/settings";
@@ -36,8 +36,22 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
   };
   const [title, setTitle] = useState(entry?.title ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
-  const [ring, setRing] = useState<Ring>(entry?.ring ?? "stardust");
-  const [frame, setFrame] = useState<TimeFrame>(entry?.timeFrame ?? DEFAULT_FRAME[startKind]);
+  const [ring, setRingRaw] = useState<Ring>(entry?.ring ?? "stardust");
+  // A new card guesses its ring from your words until you pick one.
+  const [ringPicked, setRingPicked] = useState(Boolean(entry));
+  const setRing = (r: Ring) => {
+    setRingPicked(true);
+    setRingRaw(r);
+  };
+  const guessed = ringPicked ? null : guessRing(`${title} ${body}`);
+  if (guessed && guessed !== ring) setRingRaw(guessed);
+  const [frame, setFrameRaw] = useState<TimeFrame>(entry?.timeFrame ?? DEFAULT_FRAME[startKind]);
+  const [framePicked, setFramePicked] = useState(Boolean(entry));
+  const setFrame = (f: TimeFrame) => {
+    setFramePicked(true);
+    setFrameRaw(f);
+  };
+  if (!framePicked && frame !== DEFAULT_FRAME[kind]) setFrameRaw(DEFAULT_FRAME[kind]);
   const [saved, setSaved] = useState<Entry | undefined>(entry);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -69,6 +83,8 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
       setFieldsState(fieldsOf(e));
       onSaved(e);
       flash("Saved.");
+      // A new card goes to the universe, where it glows for a moment.
+      if (!saved) go.home();
       return true;
     } catch (err) {
       setError((err as Error).message);
@@ -76,7 +92,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
     } finally {
       setBusy(false);
     }
-  }, [saved, title, body, ring, frame, kind, type, fields, onSaved, flash]);
+  }, [saved, title, body, ring, frame, kind, type, fields, onSaved, flash, go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -169,7 +185,7 @@ export function Editor({ kind: startKind, entry, go, onSaved, flash, startType }
       <div className="mt-4 flex flex-col gap-3 border-t border-[var(--line)] pt-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="w-12 text-[11px] uppercase tracking-wider text-[var(--muted)]">Who</span>
-          <Pills options={type === "person" ? KINDS.filter((k) => k !== "note") : KINDS} labels={KIND_CHOICE} value={kind} onChange={setKind} label="Who sees it" />
+          <Pills options={type === "person" ? KINDS.filter((k) => k !== "note") : KINDS} labels={KIND_CHOICE} value={kind} onChange={setKind} label="Who sees it" colors={KIND_COLOR} />
           {type === "person" && <span className="text-xs text-[var(--muted)]">A person card is never public.</span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -327,26 +343,11 @@ type Filters = { who: Kind[]; types: CardType[]; rings: Ring[]; when: When; near
 export type StartFilters = Partial<Filters>;
 const NO_FILTERS: Filters = { who: [], types: [], rings: [], when: "open", near: false };
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`rounded-full border px-2.5 py-0.5 text-xs transition ${on ? "border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]" : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--foreground)] hover:text-[var(--foreground)]"}`}
-    >
-      {children}
-    </button>
-  );
-}
 
-const TYPE_PLURAL: Record<CardType, string> = { thought: "Thoughts", person: "People", place: "Places", event: "Events", org: "Orgs", resource: "Resources" };
-const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placeholder, hint }: { scope: "mine" | "public"; go: Go; initialQ: string; initial?: StartFilters; reloadKey: number; title: string; placeholder: string; hint?: string }) {
   const [q, setQ] = useState(initialQ);
   const [f, setF] = useState<Filters>({ ...NO_FILTERS, ...initial });
-  const [more, setMore] = useState(Boolean(initial?.rings?.length || (initial?.when && initial.when !== "open")));
   const [spot, setSpot] = useState<{ lat: number; lng: number } | null>(null);
   const [note, setNote] = useState("");
   const [items, setItems] = useState<Scored[] | null>(null);
@@ -389,7 +390,6 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
   const filtered = f.who.length + f.types.length + f.rings.length + (f.when !== "open" ? 1 : 0) + (f.near ? 1 : 0);
   // Who is about your own cards, so it filters what came back.
   const shown = items && (f.who.length ? items.filter((e) => f.who.includes(e.kind)) : items);
-  const types = scope === "public" ? CARD_TYPES.filter((t) => t !== "person") : CARD_TYPES;
   return (
     <Panel onClose={go.home} title={title}>
       <input
@@ -399,48 +399,11 @@ function SearchPanel({ scope, go, initialQ, initial, reloadKey, title, placehold
         placeholder={placeholder}
         className="w-full rounded-full border border-[var(--line)] px-5 py-3 text-lg outline-none focus:border-[var(--foreground)]"
       />
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 px-1">
-        {scope === "mine" &&
-          KINDS.map((k) => (
-            <Chip key={k} on={f.who.includes(k)} onClick={() => setF({ ...f, who: toggle(f.who, k) })}>
-              {KIND_CHOICE[k]}
-            </Chip>
-          ))}
-        {scope === "mine" && <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />}
-        {types.map((t) => (
-          <Chip key={t} on={f.types.includes(t)} onClick={() => setF({ ...f, types: toggle(f.types, t) })}>
-            {TYPE_PLURAL[t]}
-          </Chip>
-        ))}
-        <Chip on={f.near} onClick={() => setF({ ...f, near: !f.near })}>
-          Near me
-        </Chip>
-        <button type="button" onClick={() => setMore(!more)} className="ml-1 text-xs text-[var(--muted)] underline underline-offset-2 hover:text-[var(--foreground)]">
-          {more ? "Fewer" : "Rings, time"}
+      {/* One box: it reads type words ("events"), places and "near me" itself. Filters only come from Sage. */}
+      {filtered > 0 && (
+        <button type="button" onClick={() => setF(NO_FILTERS)} className="mt-2 self-start px-2 text-xs text-[var(--muted)] underline underline-offset-2 hover:text-[var(--foreground)]">
+          Clear Sage&apos;s filters ({filtered})
         </button>
-        {filtered > 0 && (
-          <button type="button" onClick={() => setF(NO_FILTERS)} className="ml-auto text-xs text-[var(--muted)] hover:text-[var(--foreground)]">
-            Clear ({filtered})
-          </button>
-        )}
-      </div>
-      {more && (
-        <div className="mt-2 flex flex-col gap-2 px-1">
-          <div className="flex flex-wrap gap-1.5">
-            {RINGS.map((r) => (
-              <Chip key={r} on={f.rings.includes(r)} onClick={() => setF({ ...f, rings: toggle(f.rings, r) })}>
-                {RING_LABELS[r]}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(scope === "mine" ? WHENS : WHENS.filter((w) => w !== "archived" && w !== "all")).map((w) => (
-              <Chip key={w} on={f.when === w} onClick={() => setF({ ...f, when: w })}>
-                {WHEN_LABELS[w]}
-              </Chip>
-            ))}
-          </div>
-        </div>
       )}
       {(hint || note) && <p className="mt-3 px-2 text-xs text-[var(--muted)]">{note || hint}</p>}
       <ul className="mt-3 flex flex-col">
@@ -465,7 +428,7 @@ export function NotesList({ go, initialQ, initial, reloadKey }: { go: Go; initia
       initial={initial}
       reloadKey={reloadKey}
       title="Find people"
-      placeholder="What are people writing about?"
+      placeholder="What are people writing about? Try: events near me"
       hint="Everyone's public notes, best match first. Open one, then tap the name to see that person."
     />
   );

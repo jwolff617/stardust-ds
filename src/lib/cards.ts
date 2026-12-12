@@ -109,3 +109,10 @@ export function parseSearch(q: string): ParsedSearch {
   const words = kept.map((w) => [w, ...(SAME_MAP.get(w) ?? [])].join("|"));
   return { words, types: onlyTypes ? typeHints : null, typeHints, ringHints, near, haveNeed };
 }
+
+// A ring guessed from what someone wrote, for a new card: the first ring word
+// wins. Nothing found, no guess.
+export function guessRing(text: string): Ring | null {
+  for (const w of text.toLowerCase().split(/[^\p{L}]+/u)) if (RING_WORDS[w]) return RING_WORDS[w];
+  return null;
+}

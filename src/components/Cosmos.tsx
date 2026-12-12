@@ -10,7 +10,16 @@ import { KIND_ARM, KINDS_IN_ORDER, TURNS, layout, type Hits, type Star } from "@
 // Color is who (gold only you, purple shared, blue public). Brightness is
 // time (soon to let go is bright), or match strength during a search.
 
-const RGB = { journal: "246,197,107", shared: "180,150,240", note: "127,179,255" } as const;
+// Star colors per sky: bright on the dark sky, deeper on the light one.
+const RGB_DARK = { journal: "246,197,107", shared: "180,150,240", note: "127,179,255" } as const;
+const RGB_LIGHT = { journal: "190,124,24", shared: "122,88,200", note: "40,104,180" } as const;
+// The sky's colors come from the theme (globals.css), so Light makes the
+// universe light too, and Match my device follows the device.
+function sky() {
+  const css = getComputedStyle(document.documentElement);
+  const light = css.getPropertyValue("--sky-mode").trim() !== "dark";
+  return { light, bg: css.getPropertyValue("--sky-bg").trim() || "#05060a", ink: (css.getPropertyValue("--sky-ink").trim() || "255 255 255").split(/\s+/).join(","), rgb: light ? RGB_LIGHT : RGB_DARK };
+}
 const START = { yaw: 0.6, pitch: 1.0, zoom: 1 };
 const starSize = (s: Star) => 2.5 + 4 * s.glow;
 
@@ -24,7 +33,7 @@ function shortTitle(t: string, max = 26): string {
 }
 const zoomBy = (v: { zoom: number }, k: number) => (v.zoom = Math.min(6, Math.max(0.4, v.zoom * k)));
 
-export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true, onToggleLabels }: { entries: Entry[]; hits?: Hits; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void }) {
+export function Cosmos({ entries, hits = null, fresh = null, onOpen, labels: ringNames = true, onToggleLabels }: { entries: Entry[]; hits?: Hits; fresh?: string | null; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cam = useRef({ ...START });
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -35,10 +44,10 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
   const [hover, setHover] = useState<{ e: Entry; x: number; y: number } | null>(null);
   const dust = useRef<{ x: number; y: number; z: number; a: number }[]>([]);
   const stars = useMemo(() => layout(entries, hits), [entries, hits]);
-  const state = useRef({ ringNames, stars, searching: Boolean(hits) });
+  const state = useRef({ ringNames, stars, searching: Boolean(hits), fresh });
   useEffect(() => {
-    state.current = { ringNames, stars, searching: Boolean(hits) };
-  }, [ringNames, stars, hits]);
+    state.current = { ringNames, stars, searching: Boolean(hits), fresh };
+  }, [ringNames, stars, hits, fresh]);
 
   // Background dust, made once on the client.
   useEffect(() => {
@@ -76,13 +85,14 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
         c.height = Math.round(h * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#05060a";
+      const { light, bg, ink, rgb: RGB } = sky();
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
-      const { ringNames: names, stars: S, searching } = state.current;
+      const { ringNames: names, stars: S, searching, fresh: newest } = state.current;
 
       for (const d of dust.current) {
         const p = project(d.x, d.y, d.z, w, h);
-        ctx.fillStyle = `rgba(255,255,255,${d.a})`;
+        ctx.fillStyle = `rgba(${ink},${light ? d.a * 0.6 : d.a})`;
         ctx.fillRect(p.sx, p.sy, 1, 1);
       }
 
@@ -95,7 +105,7 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
           if (th === 0) ctx.moveTo(p.sx, p.sy);
           else ctx.lineTo(p.sx, p.sy);
         }
-        ctx.strokeStyle = `rgba(${RGB[k]},${searching ? 0.08 : 0.16})`;
+        ctx.strokeStyle = `rgba(${RGB[k]},${(searching ? 0.08 : 0.16) * (light ? 1.6 : 1)})`;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -103,8 +113,8 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
       // The center glow: Stardust.
       const core = project(0, 0, 0, w, h);
       const glow = ctx.createRadialGradient(core.sx, core.sy, 0, core.sx, core.sy, 40 * core.s);
-      glow.addColorStop(0, "rgba(255,255,255,0.9)");
-      glow.addColorStop(1, "rgba(255,255,255,0)");
+      glow.addColorStop(0, light ? "rgba(255,196,110,0.85)" : "rgba(255,255,255,0.9)");
+      glow.addColorStop(1, light ? "rgba(255,196,110,0)" : "rgba(255,255,255,0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(core.sx, core.sy, 40 * core.s, 0, Math.PI * 2);
@@ -119,11 +129,11 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
       };
       if (names) {
         ctx.font = "600 12px sans-serif";
-        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.fillStyle = `rgba(${ink},0.8)`;
         ctx.fillText("STARDUST", core.sx, core.sy + 40 * core.s + 16);
         claim("STARDUST", core.sx, core.sy + 40 * core.s + 16);
         ctx.font = "12px sans-serif";
-        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.fillStyle = `rgba(${ink},${light ? 0.5 : 0.45})`;
         RINGS.forEach((ring, i) => {
           if (i === 0) return;
           const th = (i + 0.5) * TURNS;
@@ -138,10 +148,10 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
       const drawn = S.map((s) => ({ s, p: project(s.x, s.y, s.z, w, h) })).sort((a, b) => a.p.depth - b.p.depth);
       hit.current = [];
       for (const { s, p } of drawn) {
-        const rgb = RGB[s.e.kind];
+        const rgb: string = RGB[s.e.kind];
         hit.current.push({ s, sx: p.sx, sy: p.sy });
         if (!s.lit) {
-          ctx.fillStyle = `rgba(${rgb},0.18)`;
+          ctx.fillStyle = `rgba(${rgb},${light ? 0.28 : 0.18})`;
           ctx.beginPath();
           ctx.arc(p.sx, p.sy, 1.6 * Math.max(0.6, p.s), 0, Math.PI * 2);
           ctx.fill();
@@ -159,6 +169,15 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, size, 0, Math.PI * 2);
         ctx.fill();
+        // The card you just wrote: a soft ring, so you see where it went.
+        if (s.e.id === newest) {
+          ctx.strokeStyle = `rgba(${rgb},${0.5 + 0.4 * Math.sin(performance.now() / 250)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, size + 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
       }
 
       // Card names: bright ones, or all when there are few. Brightest first;
@@ -166,7 +185,7 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
       // for hover.
       const lit = drawn.filter(({ s }) => s.lit);
       nameBoxes.current = [];
-      const ranked = lit.filter(({ s }) => s.glow > 0.5 || lit.length <= 14).sort((a, b) => b.s.glow - a.s.glow);
+      const ranked = lit.filter(({ s }) => s.glow > 0.5 || lit.length <= 14 || s.e.id === newest).sort((a, b) => b.s.glow - a.s.glow);
       for (const { s, p } of ranked) {
         ctx.font = `${s.glow > 0.6 ? "600 " : ""}12px sans-serif`;
         const text = shortTitle(s.e.title);
@@ -178,7 +197,7 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
         if (!spot) continue;
         taken.push(spot.box);
         nameBoxes.current.push({ e: s.e, ...spot.box });
-        ctx.fillStyle = `rgba(255,255,255,${0.45 + 0.5 * s.glow})`;
+        ctx.fillStyle = `rgba(${ink},${0.5 + 0.45 * s.glow})`;
         ctx.fillText(text, p.sx, spot.y);
       }
     };
@@ -302,13 +321,13 @@ export function Cosmos({ entries, hits = null, onOpen, labels: ringNames = true,
         </div>
       )}
       {/* Two quiet tools in the corner: ring names on or off, and back to the start. */}
-      <div className="absolute bottom-[9rem] right-3 flex flex-col overflow-hidden rounded-lg border border-white/15 bg-black/40 text-white/70 sm:right-5">
+      <div className="absolute bottom-[9rem] right-3 flex flex-col overflow-hidden rounded-lg border border-[rgb(var(--sky-ink)/0.15)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink)/0.7)] sm:right-5">
         {onToggleLabels && (
-          <button type="button" aria-label={ringNames ? "Hide ring names" : "Show ring names"} aria-pressed={ringNames} title={ringNames ? "Hide ring names" : "Show ring names"} onClick={onToggleLabels} className={`h-9 w-9 text-xs hover:bg-white/10 hover:text-white ${ringNames ? "" : "line-through opacity-50"}`}>
+          <button type="button" aria-label={ringNames ? "Hide ring names" : "Show ring names"} aria-pressed={ringNames} title={ringNames ? "Hide ring names" : "Show ring names"} onClick={onToggleLabels} className={`h-9 w-9 text-xs hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))] ${ringNames ? "" : "line-through opacity-50"}`}>
             Aa
           </button>
         )}
-        <button type="button" aria-label="Back to the start" title="Back to the start" onClick={() => Object.assign(cam.current, START)} className="h-9 w-9 border-t border-white/15 text-sm hover:bg-white/10 hover:text-white">
+        <button type="button" aria-label="Back to the start" title="Back to the start" onClick={() => Object.assign(cam.current, START)} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-sm hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
           ⟲
         </button>
       </div>
