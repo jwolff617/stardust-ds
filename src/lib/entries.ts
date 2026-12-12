@@ -300,7 +300,16 @@ export async function updateEntry(
   timeZone: string,
 ): Promise<Result<Entry>> {
   const current = await getEntry(supabase, userId, id);
-  if (!current || !current.mine) return { ok: false, error: "That isn't yours, or it's gone." };
+  if (!current) return { ok: false, error: "That isn't yours, or it's gone." };
+  // People on a shared card edit its title, writing and details; the rest
+  // stays the owner's (the database guards this too).
+  if (!current.mine) {
+    if (current.kind !== "shared") return { ok: false, error: "That isn't yours, or it's gone." };
+    delete patch.kind;
+    delete patch.ring;
+    delete patch.timeFrame;
+    delete patch.archived;
+  }
   const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.title !== undefined) {
     if (!patch.title.trim()) return { ok: false, error: "Give it a title." };
@@ -329,8 +338,10 @@ export async function updateEntry(
     row.archived_at = null;
   }
   if (patch.archived === true) row.archived_at = new Date().toISOString();
-  const { data, error } = await supabase.from("entries").update(row).eq("id", id).eq("owner_user_id", userId).select(COLS).single();
-  if (error) return { ok: false, error: friendly(error, (row.title as string) ?? current.title) };
+  let query = supabase.from("entries").update(row).eq("id", id);
+  if (current.mine) query = query.eq("owner_user_id", userId);
+  const { data, error } = await query.select(COLS).single();
+  if (error) return { ok: false, error: current.mine ? friendly(error, (row.title as string) ?? current.title) : "Couldn't save. You may have left this card." };
   return { ok: true, value: toEntry(data as unknown as Row, userId) };
 }
 
@@ -503,15 +514,38 @@ export async function mentionables(supabase: SupabaseClient, userId: string): Pr
 
 export type Member = { id: string; name: string };
 export type Reply = { id: string; body: string; createdAt: string; author: Member; mine: boolean };
-export type SharedInfo = { you: string; owner: Member; members: Member[]; replies: Reply[]; canInvite: Member[] };
+export type Line = { text: string; author: Member | null };
+export type SharedInfo = { you: string; owner: Member; members: Member[]; replies: Reply[]; canInvite: Member[]; lines: Line[] };
+
+// Who wrote each line: walk the card's versions in order. A line that's new
+// in a version belongs to whoever saved it; a line carried over keeps its
+// writer. Lines from before the history began are the owner's.
+export function whoWroteLines(body: string, versions: { editor: string | null; body: string }[], owner: string): { text: string; by: string | null }[] {
+  let prev: { text: string; by: string | null }[] = [];
+  for (const v of versions) {
+    const pool = new Map<string, (string | null)[]>();
+    for (const l of prev) pool.set(l.text, [...(pool.get(l.text) ?? []), l.by]);
+    prev = v.body.split("\n").map((text) => {
+      const kept = pool.get(text);
+      if (kept?.length) return { text, by: kept.shift()! };
+      return { text, by: v.editor ?? owner };
+    });
+  }
+  // The live writing wins if it ever differs from the last version.
+  const pool = new Map<string, (string | null)[]>();
+  for (const l of prev) pool.set(l.text, [...(pool.get(l.text) ?? []), l.by]);
+  return body.split("\n").map((text) => ({ text, by: pool.get(text)?.shift() ?? (prev.length ? null : owner) }));
+}
 
 export async function sharedInfo(supabase: SupabaseClient, userId: string, id: string): Promise<SharedInfo | null> {
   const e = await getEntry(supabase, userId, id);
   if (!e || e.kind !== "shared") return null;
-  const [{ data: m }, { data: r }] = await Promise.all([
+  const [{ data: m }, { data: r }, { data: v }] = await Promise.all([
     supabase.from("entry_members").select("user_id").eq("entry_id", id),
     supabase.from("entry_replies").select("id, body, created_at, author").eq("entry_id", id).order("created_at").limit(500),
+    supabase.from("entry_edits").select("editor, body").eq("entry_id", id).order("id").limit(500),
   ]);
+  const lines = whoWroteLines(e.body, (v ?? []) as { editor: string | null; body: string }[], e.author!.id);
   const memberIds = (m ?? []).map((x) => x.user_id as string);
   // Who the owner could still invite: their matches not already in.
   let matches: string[] = [];
@@ -519,7 +553,7 @@ export async function sharedInfo(supabase: SupabaseClient, userId: string, id: s
     const c = await listConnections(supabase, userId);
     matches = c.matched.map((x) => x.id).filter((x) => !memberIds.includes(x));
   }
-  const ids = [...new Set([e.author!.id, ...memberIds, ...matches, ...(r ?? []).map((x) => x.author as string)])];
+  const ids = [...new Set([e.author!.id, ...memberIds, ...matches, ...(r ?? []).map((x) => x.author as string), ...lines.flatMap((l) => (l.by ? [l.by] : []))])];
   const { data: people } = await supabase.from("profiles").select("id, display_name").in("id", ids);
   const who = (pid: string): Member => ({ id: pid, name: nameOf(people?.find((p) => p.id === pid)?.display_name) });
   return {
@@ -528,6 +562,7 @@ export async function sharedInfo(supabase: SupabaseClient, userId: string, id: s
     members: memberIds.map(who),
     replies: (r ?? []).map((x) => ({ id: x.id, body: x.body, createdAt: x.created_at, author: who(x.author), mine: x.author === userId })),
     canInvite: matches.map(who),
+    lines: lines.map((l) => ({ text: l.text, author: l.by ? who(l.by) : null })),
   };
 }
 
