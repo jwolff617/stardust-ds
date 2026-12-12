@@ -467,9 +467,9 @@ export function NotesList({ go, initialQ, initial, reloadKey }: { go: Go; initia
       initialQ={initialQ}
       initial={initial}
       reloadKey={reloadKey}
-      title="Find people"
-      placeholder="What are people writing about? Try: events near me"
-      hint="Everyone's public notes, best match first. Open one, then tap the name to see that person."
+      title="Meet people"
+      placeholder="Search everyone's public notes"
+      hint="Not your cards: this is everyone's public writing. Open a note, then tap the name to meet that person."
     />
   );
 }
