@@ -112,6 +112,8 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
     [typed, fWho, fType, fWeek, fNear, ring],
   );
   const filtering = Boolean(fWho || fType || fWeek || fNear || ring);
+  // Tapping the empty box lists your cards, newest first, like a journal.
+  const [browsing, setBrowsing] = useState(false);
   const clearAll = () => {
     setQ("");
     setFWho(null);
@@ -122,6 +124,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   };
   const searchKey = q.trim() || filtering ? JSON.stringify([query, query.near ? spot : null, reloadKey]) : "";
   const results = searchKey && found?.key === searchKey ? found.items : null;
+  const recent = useMemo(() => [...(mine ?? [])].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)), [mine]);
   const hits: Hits = useMemo(() => (results ? new Map(results.map((r) => [r.id, r.score ?? 1])) : null), [results]);
 
   const flash = useCallback((t: string) => {
@@ -345,7 +348,14 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setQ("")}
+              onFocus={() => setBrowsing(true)}
+              onBlur={() => setTimeout(() => setBrowsing(false), 200)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQ("");
+                  e.currentTarget.blur();
+                }
+              }}
               placeholder={filtering ? "Add words, or leave blank" : "Search my stars"}
               aria-label="Search my stars: my cards and ones shared with me"
               className="w-full rounded-full border border-[rgb(var(--sky-ink)/0.20)] bg-[var(--sky-glass)] px-5 py-2.5 text-base text-[rgb(var(--sky-ink))] outline-none backdrop-blur placeholder:text-[rgb(var(--sky-ink)/0.40)] focus:border-[rgb(var(--sky-ink)/0.60)]"
@@ -363,12 +373,35 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             {chip(fWeek, "This week", () => setFWeek(!fWeek))}
             {chip(fNear, "Near me", () => setFNear(!fNear))}
           </div>
+          {!(q || filtering) && browsing && (mine?.length ?? 0) > 0 && (
+            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
+              <p className="px-4 pt-2 text-xs uppercase tracking-[0.15em] text-[rgb(var(--sky-ink)/0.45)]">Recent</p>
+              <ul className="max-h-[26vh] overflow-y-auto py-1">
+                {recent.map((e) => (
+                  <li key={e.id}>
+                      <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
+                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: STAR_RGB[e.kind] }} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm text-[rgb(var(--sky-ink))]">{e.title}</span>
+                          <span className="block truncate text-xs text-[rgb(var(--sky-ink)/0.50)]">{[cardLine(e), e.archived ? "Archived" : ""].filter(Boolean).join(" · ")}</span>
+                        </span>
+                      </button>
+                    </li>
+                ))}
+                <li>
+                  <button type="button" onClick={() => setQ("archived")} className="w-full px-4 py-2 text-left text-xs text-[rgb(var(--sky-ink)/0.55)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+                    Archived cards →
+                  </button>
+                </li>
+              </ul>
+            </div>
+          )}
           {!(q || filtering) ? null : (
             <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
               {results === null ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Looking…</p>
               ) : results.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Nothing matches. Try other words.</p>
+                <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">{query.when === "archived" && !query.words.length ? "No archived cards yet." : "Nothing matches. Try other words."}</p>
               ) : (
                 <ul className="max-h-[26vh] overflow-y-auto py-1">
                   {results.slice(0, 30).map((e) => (
