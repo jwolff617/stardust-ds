@@ -136,3 +136,7 @@ a shared Event (a meetup), a shared Resource list, a shared Place, a shared Thou
 | 4 | Place pins, Places view | Uses 0065 columns |
 | 5 | Shared cards, invites, replies | Yes (0067) |
 | later | Move settings from browser into the profile so phone and computer match | small migration |
+
+## Idea, 2026-12-13 (Sage): spiral view for Find people
+
+The spiral should have a view for Find people. Search cards, and see where those cards sit on the spiral (Stardust center, then love, play, work, home). Not scheduled. Written down so it waits its turn.
