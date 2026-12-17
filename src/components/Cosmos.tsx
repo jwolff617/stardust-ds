@@ -5,8 +5,10 @@ import { RINGS, RING_LABELS, type Entry, type Ring } from "@/lib/entries";
 import { TURNS, armR, layout, type Hits, type Star } from "@/lib/cosmos-layout";
 
 // The universe: your cards as stars, filling the screen behind everything.
-// Still (no spin), so a star stays where you tap. Drag to turn, scroll or
-// pinch to zoom, arrows and +/- work too. Tap a star to open it. Tap a
+// Still (no spin), so a star stays where you tap. Drag to move around like a
+// map; scroll or pinch to zoom toward where you point. Shift-drag, right-drag
+// or a two-finger twist turns it. Arrows and +/- work too. A filter glides
+// the view to fit what it lit, and glides back when it's cleared. Tap a star to open it. Tap a
 // ring's name to make that ring the center; tap the center to go back.
 // Color is who (gold only you, purple shared, blue public). Brightness is
 // time (soon to let go is bright), or match strength during a search.
@@ -28,7 +30,8 @@ function sky() {
   const light = css.getPropertyValue("--sky-mode").trim() !== "dark";
   return { light, bg: css.getPropertyValue("--sky-bg").trim() || "#05060a", ink: (css.getPropertyValue("--sky-ink").trim() || "255 255 255").split(/\s+/).join(","), rgb: light ? RGB_LIGHT : RGB_DARK };
 }
-const START = { yaw: 0.6, pitch: 1.0, zoom: 1 };
+const START = { yaw: 0.6, pitch: 1.0, zoom: 1, px: 0, py: 0 };
+type Cam = typeof START;
 const starSize = (s: Star) => (2.5 + 4 * s.glow) * (1 + 0.5 * s.dying);
 
 // Names on stars: no @ marks, and short; hover or open shows the rest.
@@ -39,12 +42,25 @@ function shortTitle(t: string, max = 26): string {
   const space = cut.lastIndexOf(" ");
   return (space > max * 0.5 ? cut.slice(0, space) : clean.slice(0, max)).trimEnd() + "…";
 }
-const zoomBy = (v: { zoom: number }, k: number) => (v.zoom = Math.min(6, Math.max(0.4, v.zoom * k)));
+const ZMIN = 0.4;
+const ZMAX = 12;
+// Zoom toward a point on screen (ox, oy measured from the view's center), so
+// what's under your finger or mouse stays under it.
+const zoomBy = (v: Cam, k: number, ox = 0, oy = 0) => {
+  const z = Math.min(ZMAX, Math.max(ZMIN, v.zoom * k));
+  const r = z / v.zoom;
+  v.px = ox - (ox - v.px) * r;
+  v.py = oy - (oy - v.py) * r;
+  v.zoom = z;
+};
 
 export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFocus, onOpen, labels: ringNames = true, onToggleLabels, dark = false, onToggleTheme }: { entries: Entry[]; hits?: Hits; fresh?: string | null; focus?: Ring | null; onFocus: (r: Ring | null) => void; onOpen: (e: Entry) => void; labels?: boolean; onToggleLabels?: () => void; dark?: boolean; onToggleTheme?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const cam = useRef({ ...START });
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const cam = useRef<Cam>({ ...START });
+  // Where the view is gliding to, if anywhere. Touching the map stops the glide.
+  const glide = useRef<Cam | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean; turn: boolean } | null>(null);
+  const twist = useRef<number | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
   const hit = useRef<{ s: Star; sx: number; sy: number }[]>([]);
@@ -53,10 +69,19 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
   const dust = useRef<{ x: number; y: number; z: number; a: number }[]>([]);
   const ringSpots = useRef<{ ring: Ring | null; x0: number; y0: number; x1: number; y1: number }[]>([]);
   const stars = useMemo(() => layout(entries, hits, focus), [entries, hits, focus]);
+  const fitRef = useRef<() => void>(() => {});
   const state = useRef({ ringNames, stars, searching: Boolean(hits), fresh, focus });
   useEffect(() => {
     state.current = { ringNames, stars, searching: Boolean(hits), fresh, focus };
   }, [ringNames, stars, hits, fresh, focus]);
+  // A new filter result: glide to fit it. Cleared: glide back.
+  const hitKey = hits ? [...hits.keys()].sort().join(",") : "";
+  const fitted = useRef("");
+  useEffect(() => {
+    if (hitKey === fitted.current) return;
+    fitted.current = hitKey;
+    fitRef.current();
+  }, [hitKey]);
 
   // Background dust, made once on the client.
   useEffect(() => {
@@ -72,8 +97,8 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
 
-    const project = (x: number, y: number, z: number, w: number, h: number) => {
-      const { yaw, pitch, zoom } = cam.current;
+    const project = (x: number, y: number, z: number, w: number, h: number, v: Cam = cam.current) => {
+      const { yaw, pitch, zoom, px, py } = v;
       const x1 = x * Math.cos(yaw) - y * Math.sin(yaw);
       const y1 = x * Math.sin(yaw) + y * Math.cos(yaw);
       const y2 = y1 * Math.cos(pitch) - z * Math.sin(pitch);
@@ -82,7 +107,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       // Sized to the room between the search box and the buttons, and lifted
       // a little so the outer ring clears them.
       const s = (f * zoom * Math.min(w * 1.3, h * 1.05)) / 580;
-      return { sx: w / 2 + x1 * s, sy: h * 0.47 + y2 * s, s, depth };
+      return { sx: w / 2 + px + x1 * s, sy: h * 0.47 + py + y2 * s, s, depth };
     };
 
     const draw = () => {
@@ -232,6 +257,24 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     // Draw only when something changed: the camera, the stars, the size or
     // the theme. A glowing new star or a dying star keeps a slow animation
     // going; otherwise the sky sits still and the phone rests.
+    // Fit the lit stars: same turn, zoom and move so they fill the middle.
+    const fit = () => {
+      const { stars: S, searching } = state.current;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      const lit = S.filter((x) => x.lit);
+      if (!searching || !lit.length) return { ...cam.current, zoom: START.zoom, px: 0, py: 0 };
+      const base = { ...cam.current, zoom: 1, px: 0, py: 0 };
+      const pts = lit.map((x) => project(x.x, x.y, x.z, w, h, base));
+      const xs = pts.map((p) => p.sx - w / 2);
+      const ys = pts.map((p) => p.sy - h * 0.47);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      // Room between the search box and the buttons; never closer than 4x.
+      const zoom = Math.min(4, Math.max(1, Math.min((w * 0.6) / Math.max(1, x1 - x0), (h * 0.4) / Math.max(1, y1 - y0))));
+      return { ...base, zoom, px: -((x0 + x1) / 2) * zoom, py: h * 0.03 - ((y0 + y1) / 2) * zoom };
+    };
+    fitRef.current = () => (glide.current = fit());
+
     let frame = 0;
     let last = "";
     let lastState: unknown = null;
@@ -239,9 +282,21 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     const tick = () => {
       frame = requestAnimationFrame(tick);
       n++;
-      const { yaw, pitch, zoom } = cam.current;
+      // A slow, calm glide toward the target view.
+      const g = glide.current;
+      if (g) {
+        const v = cam.current;
+        let done = true;
+        for (const k of ["yaw", "pitch", "zoom", "px", "py"] as const) {
+          const d = g[k] - v[k];
+          if (Math.abs(d) > (k === "px" || k === "py" ? 0.5 : 0.002)) done = false;
+          v[k] += d * 0.08;
+        }
+        if (done) glide.current = null;
+      }
+      const { yaw, pitch, zoom, px, py } = cam.current;
       const theme = document.documentElement.dataset.theme ?? "";
-      const sig = `${yaw}|${pitch}|${zoom}|${c.clientWidth}|${c.clientHeight}|${window.devicePixelRatio}|${theme}`;
+      const sig = `${yaw}|${pitch}|${zoom}|${px}|${py}|${c.clientWidth}|${c.clientHeight}|${window.devicePixelRatio}|${theme}`;
       const st = state.current;
       const moving = sig !== last || st !== lastState;
       const pulsing = Boolean(st.fresh) && n % 2 === 0;
@@ -254,6 +309,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     frame = requestAnimationFrame(tick);
     const onKey = (e: KeyboardEvent) => {
       const v = cam.current;
+      glide.current = null;
       if (e.target instanceof HTMLElement && (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable)) return;
       if (e.key === "ArrowLeft") v.yaw -= 0.1;
       if (e.key === "ArrowRight") v.yaw += 0.1;
@@ -268,7 +324,9 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     media.addEventListener("change", redraw);
     const onWheel = (ev: WheelEvent) => {
       ev.preventDefault();
-      zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)));
+      glide.current = null;
+      const b = c.getBoundingClientRect();
+      zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)), ev.clientX - b.left - b.width / 2, ev.clientY - b.top - b.height * 0.47);
     };
     c.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -307,18 +365,33 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
         onPointerDown={(ev) => {
           ev.currentTarget.setPointerCapture(ev.pointerId);
           fingers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-          drag.current = { x: ev.clientX, y: ev.clientY, moved: fingers.current.size > 1 };
+          glide.current = null;
+          drag.current = { x: ev.clientX, y: ev.clientY, moved: fingers.current.size > 1, turn: ev.shiftKey || ev.button === 2 };
         }}
         onPointerMove={(ev) => {
           const d = drag.current;
           if (fingers.current.has(ev.pointerId)) fingers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-          // Two fingers: pinch to zoom.
+          // Two fingers: pinch to zoom where they are, slide to move, twist to turn.
           if (fingers.current.size === 2) {
             const [a, b] = [...fingers.current.values()];
             const dist = Math.hypot(a.x - b.x, a.y - b.y);
-            if (pinch.current) zoomBy(cam.current, dist / pinch.current);
+            const ang = Math.atan2(b.y - a.y, b.x - a.x);
+            const box = canvas.current!.getBoundingClientRect();
+            const mx = (a.x + b.x) / 2;
+            const my = (a.y + b.y) / 2;
+            if (pinch.current) zoomBy(cam.current, dist / pinch.current, mx - box.left - box.width / 2, my - box.top - box.height * 0.47);
+            if (twist.current !== null) cam.current.yaw += ang - twist.current;
+            if (d && pinch.current) {
+              cam.current.px += mx - d.x;
+              cam.current.py += my - d.y;
+            }
+            if (d) {
+              d.x = mx;
+              d.y = my;
+              d.moved = true;
+            }
             pinch.current = dist;
-            if (d) d.moved = true;
+            twist.current = ang;
             return;
           }
           if (d) {
@@ -326,8 +399,13 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
             const dy = ev.clientY - d.y;
             if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
             if (!d.moved) return;
-            cam.current.yaw += dx * 0.006;
-            cam.current.pitch = Math.min(1.5, Math.max(0, cam.current.pitch + dy * 0.006));
+            if (d.turn) {
+              cam.current.yaw += dx * 0.006;
+              cam.current.pitch = Math.min(1.5, Math.max(0, cam.current.pitch + dy * 0.006));
+            } else {
+              cam.current.px += dx;
+              cam.current.py += dy;
+            }
             d.x = ev.clientX;
             d.y = ev.clientY;
             setHover(null);
@@ -340,12 +418,19 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
         onPointerCancel={(ev) => {
           fingers.current.delete(ev.pointerId);
           pinch.current = 0;
+          twist.current = null;
           drag.current = null;
         }}
         onPointerUp={(ev) => {
           fingers.current.delete(ev.pointerId);
           pinch.current = 0;
-          if (fingers.current.size > 0) return;
+          twist.current = null;
+          if (fingers.current.size > 0) {
+            // One finger left: keep moving from where it is.
+            const [f] = [...fingers.current.values()];
+            if (drag.current) Object.assign(drag.current, { x: f.x, y: f.y });
+            return;
+          }
           const d = drag.current;
           drag.current = null;
           if (d && !d.moved) {
@@ -357,6 +442,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
           }
         }}
         onPointerLeave={() => setHover(null)}
+        onContextMenu={(ev) => ev.preventDefault()}
       />
       {hover && (
         <div className="pointer-events-none absolute max-w-[16rem] rounded-md bg-black/85 px-3 py-2 text-xs text-white" style={{ left: hover.x + 14, top: hover.y + 10 }}>
@@ -381,8 +467,16 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
             Aa
           </button>
         )}
+        {[["+", "Zoom in", 1.4], ["−", "Zoom out", 1 / 1.4]].map(([t, label, k]) => (
+          <button key={label as string} type="button" aria-label={label as string} title={label as string} onClick={() => {
+              glide.current = { ...cam.current };
+              zoomBy(glide.current, k as number);
+            }} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-base hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+            {t}
+          </button>
+        ))}
         <button type="button" aria-label="Back to the start" title="Back to the start" onClick={() => {
-            Object.assign(cam.current, START);
+            glide.current = { ...START };
             onFocus(null);
           }} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-sm hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
           ⟲

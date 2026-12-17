@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
-import { RING_LABELS, type Entry, type Kind, type Ring, type Scored } from "@/lib/entries";
+import { RINGS, RING_LABELS, type Entry, type Kind, type Ring, type Scored } from "@/lib/entries";
 import type { CardType, When } from "@/lib/cards";
 import { readQuery } from "@/lib/cosmos-search";
 import type { Hits } from "@/lib/cosmos-layout";
@@ -140,6 +140,14 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const hits: Hits = useMemo(() => (lightUp ? new Map(lightUp.map((r) => [r.id, r.score ?? 1])) : null), [lightUp]);
   // The match list stays folded so the map shows what the filter lit. Tap to open it at the side.
   const [listOpen, setListOpen] = useState(false);
+  // Where the matches sit, quietly: "3 Family & friends · 2 Home". Only rings that have any.
+  const ringCount = useMemo(() => {
+    if (!results?.length) return "";
+    const n = new Map<Ring, number>();
+    for (const r of results) n.set(r.ring, (n.get(r.ring) ?? 0) + 1);
+    return RINGS.filter((r) => n.get(r)).map((r) => `${n.get(r)} ${RING_LABELS[r]}`).join(" · ");
+  }, [results]);
+  const swipe = useRef<number | null>(null);
 
   const flash = useCallback((t: string) => {
     setReply(t);
@@ -437,13 +445,28 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             </button>
           )}
           {!(q || filtering) || !listOpen ? null : (
-            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur sm:fixed sm:right-5 sm:top-20 sm:mt-0 sm:w-72">
+            // Phone: a drawer from the bottom, map still showing above; swipe it down to close.
+            // Wide screens: a quiet panel at the right edge.
+            <div className="pointer-events-auto fixed inset-x-0 bottom-[6.5rem] z-20 rounded-t-2xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur sm:inset-x-auto sm:bottom-auto sm:right-5 sm:top-20 sm:w-72 sm:rounded-xl">
+              <div
+                className="flex cursor-grab touch-none justify-center pb-1 pt-2 sm:hidden"
+                onPointerDown={(e) => (swipe.current = e.clientY)}
+                onPointerUp={(e) => {
+                  if (swipe.current !== null && e.clientY - swipe.current > 30) setListOpen(false);
+                  swipe.current = null;
+                }}
+                onClick={() => swipe.current === null && setListOpen(false)}
+                aria-label="Hide list"
+              >
+                <span className="h-1 w-10 rounded-full bg-[rgb(var(--sky-ink)/0.25)]" />
+              </div>
+              {ringCount && <p className="px-4 pt-1 text-xs text-[rgb(var(--sky-ink)/0.45)] sm:pt-2">{ringCount}</p>}
               {results === null ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Looking…</p>
               ) : results.length === 0 ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">{query.when === "archived" && !query.words.length ? "No archived cards yet." : "Nothing matches. Try other words."}</p>
               ) : (
-                <ul className="max-h-[22vh] overflow-y-auto py-1 sm:max-h-[60vh]">
+                <ul className="max-h-[32vh] overflow-y-auto py-1 sm:max-h-[60vh]">
                   {results.slice(0, 30).map((e) => (
                     <li key={e.id}>
                       <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
