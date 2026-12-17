@@ -17,7 +17,7 @@ export const TURNS = 2.4; // radians of arm per ring
 export const armR = (theta: number) => 24 + 24 * theta; // distance from the center
 // Height: the spiral is a pyramid. Stardust at the top, Home (basic needs) at
 // the bottom. Seen from above it's a flat spiral; tilt it and it stands up.
-export const HEIGHT = 240;
+export const HEIGHT = 70;
 export const armZ = (theta: number) => HEIGHT * (0.5 - theta / (RINGS.length * TURNS));
 const HORIZON_H = 24 * 365 * 10;
 

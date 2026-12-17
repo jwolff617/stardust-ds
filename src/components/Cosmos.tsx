@@ -111,7 +111,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       // Sized to the room between the search box and the buttons, and lifted
       // a little so the outer ring clears them.
       const s = (f * zoom * Math.min(w * 1.3, h * 1.05)) / 580;
-      return { sx: w / 2 + px + x1 * s, sy: h * 0.53 + py + y2 * s, s, depth };
+      return { sx: w / 2 + px + x1 * s, sy: h * 0.47 + py + y2 * s, s, depth };
     };
 
     const draw = () => {
@@ -271,7 +271,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       const base = { ...cam.current, zoom: 1, px: 0, py: 0 };
       const pts = lit.map((x) => project(x.x, x.y, x.z, w, h, base));
       const xs = pts.map((p) => p.sx - w / 2);
-      const ys = pts.map((p) => p.sy - h * 0.53);
+      const ys = pts.map((p) => p.sy - h * 0.47);
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       // Room between the search box and the buttons; never closer than 4x.
       const zoom = Math.min(4, Math.max(1, Math.min((w * 0.6) / Math.max(1, x1 - x0), (h * 0.4) / Math.max(1, y1 - y0))));
@@ -330,7 +330,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       ev.preventDefault();
       glide.current = null;
       const b = c.getBoundingClientRect();
-      zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)), ev.clientX - b.left - b.width / 2, ev.clientY - b.top - b.height * 0.53);
+      zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)), ev.clientX - b.left - b.width / 2, ev.clientY - b.top - b.height * 0.47);
     };
     c.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -383,7 +383,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
             const box = canvas.current!.getBoundingClientRect();
             const mx = (a.x + b.x) / 2;
             const my = (a.y + b.y) / 2;
-            if (pinch.current) zoomBy(cam.current, dist / pinch.current, mx - box.left - box.width / 2, my - box.top - box.height * 0.53);
+            if (pinch.current) zoomBy(cam.current, dist / pinch.current, mx - box.left - box.width / 2, my - box.top - box.height * 0.47);
             if (twist.current !== null) cam.current.yaw += ang - twist.current;
             if (d && pinch.current) {
               cam.current.px += mx - d.x;
