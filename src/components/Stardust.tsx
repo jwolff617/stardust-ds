@@ -135,7 +135,11 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const searchKey = q.trim() || filtering ? JSON.stringify([query, query.near ? spot : null, reloadKey]) : "";
   const results = searchKey && found?.key === searchKey ? found.items : null;
   const recent = useMemo(() => [...(mine ?? [])].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)), [mine]);
-  const hits: Hits = useMemo(() => (results ? new Map(results.map((r) => [r.id, r.score ?? 1])) : null), [results]);
+  // The map keeps the last lit stars while a new search loads, so it doesn't flash back to everything.
+  const lightUp = searchKey ? (results ?? found?.items ?? null) : null;
+  const hits: Hits = useMemo(() => (lightUp ? new Map(lightUp.map((r) => [r.id, r.score ?? 1])) : null), [lightUp]);
+  // The match list stays folded so the map shows what the filter lit. Tap to open it at the side.
+  const [listOpen, setListOpen] = useState(false);
 
   const flash = useCallback((t: string) => {
     setReply(t);
@@ -427,14 +431,19 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               </ul>
             </div>
           )}
-          {!(q || filtering) ? null : (
-            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur">
+          {(q || filtering) && (
+            <button type="button" onClick={() => setListOpen(!listOpen)} aria-expanded={listOpen} className="pointer-events-auto mt-2 rounded-full border border-[rgb(var(--sky-ink)/0.20)] bg-[var(--sky-glass)] px-4 py-1.5 text-xs text-[rgb(var(--sky-ink)/0.80)] backdrop-blur hover:text-[rgb(var(--sky-ink))]">
+              {results === null ? "Looking…" : `${results.length} ${results.length === 1 ? "star" : "stars"} lit`} · {listOpen ? "Hide list" : "Show list"}
+            </button>
+          )}
+          {!(q || filtering) || !listOpen ? null : (
+            <div className="pointer-events-auto mt-2 w-full max-w-md rounded-xl border border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] backdrop-blur sm:fixed sm:right-5 sm:top-20 sm:mt-0 sm:w-72">
               {results === null ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">Looking…</p>
               ) : results.length === 0 ? (
                 <p className="px-4 py-3 text-sm text-[rgb(var(--sky-ink)/0.55)]">{query.when === "archived" && !query.words.length ? "No archived cards yet." : "Nothing matches. Try other words."}</p>
               ) : (
-                <ul className="max-h-[26vh] overflow-y-auto py-1">
+                <ul className="max-h-[22vh] overflow-y-auto py-1 sm:max-h-[60vh]">
                   {results.slice(0, 30).map((e) => (
                     <li key={e.id}>
                       <button type="button" onClick={() => go.open(e)} className={`flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-[rgb(var(--sky-ink)/0.08)] ${e.archived ? "opacity-60" : ""}`}>
