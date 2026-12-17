@@ -93,6 +93,29 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
   const [asked, setAsked] = useState(0);
   const [mine, setMine] = useState<Entry[] | null>(null);
   const conversation = useRef<string | null>(null);
+  // Sage's box: the last reply folds away (⌄) and comes back (⌃). Chats lists recent talks.
+  const [lastReply, setLastReply] = useState("");
+  const [convId, setConvId] = useState<string | null>(null); // the ref, mirrored for drawing
+  const [chat, setChat] = useState<{ role: string; text: string }[] | null>(null);
+  const [chats, setChats] = useState<{ id: string; title: string; updated_at: string }[] | null>(null);
+  const openChats = () => {
+    setChat(null);
+    api<{ id: string; title: string; updated_at: string }[]>("/api/sage-ai/chats").then(setChats).catch(() => setChats([]));
+  };
+  const openChat = (id: string) => {
+    conversation.current = id;
+    setConvId(id);
+    setChats(null);
+    api<{ role: string; text: string }[]>(`/api/sage-ai/chats?id=${id}`).then(setChat).catch(() => setChat([]));
+  };
+  const newChat = () => {
+    conversation.current = null;
+    setConvId(null);
+    setChat(null);
+    setChats(null);
+    setReply("");
+    setLastReply("");
+  };
   const recog = useRef<SpeechLike | null>(null);
   const heard = useRef("");
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -251,6 +274,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       if (!isLoggedIn) return needLogin();
       setInput("");
       setReply("");
+      setChat((c) => (c ? [...c, { role: "user", text: message }] : c));
       setSending(true);
       try {
         const openId = view.v === "edit" ? view.entry?.id : view.v === "read" ? view.entry.id : undefined;
@@ -265,6 +289,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
           return;
         }
         conversation.current = res.headers.get("X-Conversation-Id") || conversation.current;
+        setConvId(conversation.current);
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -296,6 +321,11 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
           if (out) setReply((r) => r + out);
         }
         setReloadKey((k) => k + 1);
+        setReply((r) => {
+          setLastReply(r);
+          setChat((c) => (c ? [...c, { role: "assistant", text: r }] : c));
+          return r;
+        });
       } catch {
         setReply("Something went wrong.");
       } finally {
@@ -562,7 +592,35 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       {/* Sage AI: always there. Type or talk. */}
       <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink))] backdrop-blur">
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-8">
-          {(reply || sending) && (
+          {chats && (
+            <div className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-[rgb(var(--sky-ink)/0.10)] text-sm">
+              <div className="flex items-center justify-between px-3 py-1.5 text-xs text-[rgb(var(--sky-ink)/0.55)]">
+                <span>Recent chats</span>
+                <span className="flex gap-3">
+                  <button type="button" onClick={newChat} className="hover:text-[rgb(var(--sky-ink))]">+ New chat</button>
+                  <button type="button" onClick={() => setChats(null)} aria-label="Close chats" className="hover:text-[rgb(var(--sky-ink))]">✕</button>
+                </span>
+              </div>
+              {chats.length === 0 && <p className="px-3 py-2 text-[rgb(var(--sky-ink)/0.55)]">No chats yet.</p>}
+              {chats.map((c) => (
+                <button key={c.id} type="button" onClick={() => openChat(c.id)} className={`block w-full truncate px-3 py-1.5 text-left hover:bg-[rgb(var(--sky-ink)/0.06)] ${c.id === convId ? "font-semibold" : ""}`}>
+                  {c.title || "Chat"} <span className="text-xs text-[rgb(var(--sky-ink)/0.45)]">· {new Date(c.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {chat && !chats && (
+            <div className="relative mb-2">
+              <div className="max-h-[40vh] space-y-2 overflow-y-auto pr-8 text-sm">
+                {chat.map((m, i) => (
+                  <p key={i} className={`whitespace-pre-wrap ${m.role === "user" ? "text-right text-[rgb(var(--sky-ink))]" : "text-[rgb(var(--sky-ink)/0.75)]"}`}>{m.text}</p>
+                ))}
+                {sending && <p className="whitespace-pre-wrap text-[rgb(var(--sky-ink)/0.75)]">{reply || "..."}</p>}
+              </div>
+              <button type="button" onClick={() => setChat(null)} aria-label="Fold chat" title="Fold" className="absolute right-0 top-0 grid h-7 w-7 place-items-center rounded-full text-[rgb(var(--sky-ink)/0.5)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">⌄</button>
+            </div>
+          )}
+          {!chat && !chats && (reply || sending) && (
             <div className="relative mb-2">
               <p className="max-h-32 overflow-y-auto whitespace-pre-wrap pr-8 text-sm text-[rgb(var(--sky-ink)/0.75)]">{reply || "..."}</p>
               {reply && !sending && (
@@ -599,7 +657,22 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
               </svg>
             </button>
           </form>
-          <div className="mt-1.5 flex justify-end">
+          <div className="mt-1.5 flex justify-end gap-4">
+            {isLoggedIn && !reply && !sending && !chat && lastReply && (
+              <button type="button" onClick={() => setReply(lastReply)} className="text-[10px] uppercase tracking-[0.2em] text-[rgb(var(--sky-ink)/0.50)] hover:text-[rgb(var(--sky-ink))]">
+                ⌃ Show reply
+              </button>
+            )}
+            {isLoggedIn && convId && !chat && (
+              <button type="button" onClick={() => openChat(convId)} className="text-[10px] uppercase tracking-[0.2em] text-[rgb(var(--sky-ink)/0.50)] hover:text-[rgb(var(--sky-ink))]">
+                Whole chat
+              </button>
+            )}
+            {isLoggedIn && (
+              <button type="button" onClick={() => (chats ? setChats(null) : openChats())} className="text-[10px] uppercase tracking-[0.2em] text-[rgb(var(--sky-ink)/0.50)] hover:text-[rgb(var(--sky-ink))]">
+                Chats
+              </button>
+            )}
             <button type="button" onClick={() => setDict("open")} className="text-[10px] uppercase tracking-[0.2em] text-[rgb(var(--sky-ink)/0.50)] hover:text-[rgb(var(--sky-ink))]">
               Dictionary
             </button>
