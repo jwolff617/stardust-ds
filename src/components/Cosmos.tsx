@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RINGS, RING_LABELS, type Entry, type Ring } from "@/lib/entries";
-import { TURNS, armR, layout, type Hits, type Star } from "@/lib/cosmos-layout";
+import { HEIGHT, TURNS, armR, armZ, layout, type Hits, type Star } from "@/lib/cosmos-layout";
 
 // The universe: your cards as stars, filling the screen behind everything.
-// Still (no spin), so a star stays where you tap. Drag to move around like a
-// map; scroll or pinch to zoom toward where you point. Shift-drag, right-drag
-// or a two-finger twist turns it. Arrows and +/- work too. A filter glides
+// Still (no spin), so a star stays where you tap. Drag to turn it and tilt it:
+// from above it's a flat spiral, tilted it stands up as a pyramid, Stardust on
+// top and Home at the bottom. Shift-drag or right-drag moves it like a map.
+// Scroll or pinch to zoom toward where you point; two fingers also slide and
+// twist. Arrows and +/- work too. A filter glides
 // the view to fit what it lit, and glides back when it's cleared. Tap a star to open it. Tap a
 // ring's name to make that ring the center; tap the center to go back.
 // Color is who (gold only you, purple shared, blue public). Brightness is
@@ -44,6 +46,8 @@ function shortTitle(t: string, max = 26): string {
 }
 const ZMIN = 0.4;
 const ZMAX = 12;
+const FLAT = 0.12;
+const TALL = 1.5;
 // Zoom toward a point on screen (ox, oy measured from the view's center), so
 // what's under your finger or mouse stays under it.
 const zoomBy = (v: Cam, k: number, ox = 0, oy = 0) => {
@@ -88,7 +92,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
     for (let i = 0; i < 320; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = 20 + Math.random() * 380;
-      dust.current.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: (Math.random() - 0.5) * 400, a: 0.12 + Math.random() * 0.25 });
+      dust.current.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: (Math.random() - 0.5) * 600, a: 0.12 + Math.random() * 0.25 });
     }
   }, []);
 
@@ -107,7 +111,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       // Sized to the room between the search box and the buttons, and lifted
       // a little so the outer ring clears them.
       const s = (f * zoom * Math.min(w * 1.3, h * 1.05)) / 580;
-      return { sx: w / 2 + px + x1 * s, sy: h * 0.47 + py + y2 * s, s, depth };
+      return { sx: w / 2 + px + x1 * s, sy: h * 0.53 + py + y2 * s, s, depth };
     };
 
     const draw = () => {
@@ -134,7 +138,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       ctx.beginPath();
       for (let th = 0; th <= RINGS.length * TURNS; th += 0.05) {
         const r = armR(th);
-        const p = project(Math.cos(th) * r, Math.sin(th) * r, 0, w, h);
+        const p = project(Math.cos(th) * r, Math.sin(th) * r, armZ(th), w, h);
         if (th === 0) ctx.moveTo(p.sx, p.sy);
         else ctx.lineTo(p.sx, p.sy);
       }
@@ -143,7 +147,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       ctx.stroke();
 
       // The center glow: Stardust.
-      const core = project(0, 0, 0, w, h);
+      const core = project(0, 0, HEIGHT / 2, w, h);
       const glow = ctx.createRadialGradient(core.sx, core.sy, 0, core.sx, core.sy, 40 * core.s);
       glow.addColorStop(0, light ? "rgba(255,196,110,0.85)" : "rgba(255,255,255,0.9)");
       glow.addColorStop(1, light ? "rgba(255,196,110,0)" : "rgba(255,255,255,0)");
@@ -185,7 +189,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
           if (i === 0) return;
           const th = (i + 0.5) * TURNS;
           const r = armR(th);
-          const p = project(Math.cos(th) * r, Math.sin(th) * r, -8, w, h);
+          const p = project(Math.cos(th) * r, Math.sin(th) * r, armZ(th) - 8, w, h);
           const text = RING_LABELS[ring].toUpperCase();
           if (names) {
             ctx.fillText(text, p.sx, p.sy + 16);
@@ -267,7 +271,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       const base = { ...cam.current, zoom: 1, px: 0, py: 0 };
       const pts = lit.map((x) => project(x.x, x.y, x.z, w, h, base));
       const xs = pts.map((p) => p.sx - w / 2);
-      const ys = pts.map((p) => p.sy - h * 0.47);
+      const ys = pts.map((p) => p.sy - h * 0.53);
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       // Room between the search box and the buttons; never closer than 4x.
       const zoom = Math.min(4, Math.max(1, Math.min((w * 0.6) / Math.max(1, x1 - x0), (h * 0.4) / Math.max(1, y1 - y0))));
@@ -326,7 +330,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
       ev.preventDefault();
       glide.current = null;
       const b = c.getBoundingClientRect();
-      zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)), ev.clientX - b.left - b.width / 2, ev.clientY - b.top - b.height * 0.47);
+      zoomBy(cam.current, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)), ev.clientX - b.left - b.width / 2, ev.clientY - b.top - b.height * 0.53);
     };
     c.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -366,7 +370,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
           ev.currentTarget.setPointerCapture(ev.pointerId);
           fingers.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
           glide.current = null;
-          drag.current = { x: ev.clientX, y: ev.clientY, moved: fingers.current.size > 1, turn: ev.shiftKey || ev.button === 2 };
+          drag.current = { x: ev.clientX, y: ev.clientY, moved: fingers.current.size > 1, turn: !(ev.shiftKey || ev.button === 2) };
         }}
         onPointerMove={(ev) => {
           const d = drag.current;
@@ -379,7 +383,7 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
             const box = canvas.current!.getBoundingClientRect();
             const mx = (a.x + b.x) / 2;
             const my = (a.y + b.y) / 2;
-            if (pinch.current) zoomBy(cam.current, dist / pinch.current, mx - box.left - box.width / 2, my - box.top - box.height * 0.47);
+            if (pinch.current) zoomBy(cam.current, dist / pinch.current, mx - box.left - box.width / 2, my - box.top - box.height * 0.53);
             if (twist.current !== null) cam.current.yaw += ang - twist.current;
             if (d && pinch.current) {
               cam.current.px += mx - d.x;
@@ -467,6 +471,12 @@ export function Cosmos({ entries, hits = null, fresh = null, focus = null, onFoc
             Aa
           </button>
         )}
+        <button type="button" aria-label="Tilt: flat spiral or standing pyramid" title="Tilt: flat spiral or standing pyramid" onClick={() => {
+            const v = glide.current ?? cam.current;
+            glide.current = { ...v, pitch: v.pitch > (FLAT + TALL) / 2 ? FLAT : TALL };
+          }} className="h-9 w-9 border-t border-[rgb(var(--sky-ink)/0.15)] text-base hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+          ⇕
+        </button>
         {[["+", "Zoom in", 1.4], ["−", "Zoom out", 1 / 1.4]].map(([t, label, k]) => (
           <button key={label as string} type="button" aria-label={label as string} title={label as string} onClick={() => {
               glide.current = { ...cam.current };

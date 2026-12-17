@@ -15,6 +15,10 @@ export type Hits = Map<string, number> | null; // search: card id -> score
 
 export const TURNS = 2.4; // radians of arm per ring
 export const armR = (theta: number) => 24 + 24 * theta; // distance from the center
+// Height: the spiral is a pyramid. Stardust at the top, Home (basic needs) at
+// the bottom. Seen from above it's a flat spiral; tilt it and it stands up.
+export const HEIGHT = 240;
+export const armZ = (theta: number) => HEIGHT * (0.5 - theta / (RINGS.length * TURNS));
 const HORIZON_H = 24 * 365 * 10;
 
 export function hash(s: string): number {
@@ -60,7 +64,7 @@ function place(e: Entry, focus: Ring | null, crowd: number): P3 {
   const theta = focus ? (0.15 + hash(e.id) * (RINGS.length - 0.3)) * TURNS : (ring + 0.1 + hash(e.id) * 0.8) * TURNS;
   const width = 14 + Math.min(46, 4 * Math.sqrt(crowd / (focus ? RINGS.length : 1)));
   const r = armR(theta) + (hash(e.id + "s") - 0.5) * width;
-  return { x: Math.cos(theta) * r, y: Math.sin(theta) * r, z: (hash(e.id + "z") - 0.5) * 14 };
+  return { x: Math.cos(theta) * r, y: Math.sin(theta) * r, z: armZ(theta) + (hash(e.id + "z") - 0.5) * 14 };
 }
 
 export function layout(entries: Entry[], hits: Hits = null, focus: Ring | null = null): Star[] {
