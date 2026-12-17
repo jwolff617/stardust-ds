@@ -15,7 +15,7 @@ import { ConnectionsView, Editor, NotesList, PersonView, ProfileView, Reader, ty
 
 // Stardust 3.0: one calm universe. Your cards are stars filling the screen.
 // On top, only a few quiet things: one search box (with suggestions), + Write,
-// Meet people, Connections, and Sage. Cards open as a clean sheet over the
+// Explore, Connections, and Sage. Cards open as a clean sheet over the
 // universe; close it and you're back in space. See STARDUST_3_PLAN.md.
 
 type Sheet =
@@ -535,7 +535,7 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
             + Write
           </button>
           <button type="button" onClick={() => setView({ v: "notes", q: "" })} className={pill}>
-            Meet people
+            Explore
           </button>
           <button type="button" onClick={() => setView({ v: "connections" })} className={pill}>
             Connections{asked > 0 && <span className="ml-1.5 rounded-full bg-[rgb(var(--sky-ink))] px-1.5 text-xs text-[var(--sky-bg)]">{asked}</span>}
