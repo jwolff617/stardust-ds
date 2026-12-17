@@ -9,6 +9,7 @@ import { safeTimeZone } from "@/lib/time-frames";
 export const dynamic = "force-dynamic";
 
 const MAX_TURNS = 6;
+const DONE_TAG = "[Actions completed:";
 const HISTORY = 20;
 
 // One message to Sage. Streams Sage's words, with page directives slipped in.
@@ -61,6 +62,9 @@ export async function POST(request: Request) {
       const ctx = { supabase, userId, timeZone, emit: (d: Parameters<typeof encode>[0]) => send(encode(d)) };
       let finalText = "";
       let usedTools = false;
+      // What Sage actually did this turn. Saved with its reply (not shown), so on
+      // the next message it can see that a save really happened.
+      const done: string[] = [];
       try {
         let messages: Anthropic.MessageParam[] = [...history, { role: "user", content: prompt }];
         let model: string = MODEL_FAST;
@@ -91,6 +95,7 @@ export async function POST(request: Request) {
           const results: Anthropic.ToolResultBlockParam[] = [];
           for (const call of calls) {
             const out = await runTool(call.name, call.input as Record<string, unknown>, ctx);
+            if (out.ok) done.push(`${call.name} ${JSON.stringify(Object.fromEntries(Object.entries(out).filter(([k]) => k !== "ok" && k !== "items")))}`);
             results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(out), is_error: !out.ok });
           }
           messages = [...messages, { role: "assistant", content: msg.content }, { role: "user", content: results }];
@@ -100,7 +105,8 @@ export async function POST(request: Request) {
           send(finalText);
         }
         if (conversationId) {
-          await supabase.from("messages").insert({ conversation_id: conversationId, role: "assistant", content: finalText });
+          const record = done.length ? `${finalText}\n\n${DONE_TAG} ${done.join("; ")}]` : finalText;
+          await supabase.from("messages").insert({ conversation_id: conversationId, role: "assistant", content: record });
           await supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
         }
       } catch (err) {

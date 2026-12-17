@@ -562,7 +562,16 @@ export function Stardust({ isLoggedIn, userName: initialName }: { isLoggedIn: bo
       {/* Sage AI: always there. Type or talk. */}
       <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgb(var(--sky-ink)/0.10)] bg-[var(--sky-glass)] text-[rgb(var(--sky-ink))] backdrop-blur">
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-8">
-          {(reply || sending) && <p className="mb-2 max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-[rgb(var(--sky-ink)/0.75)]">{reply || "..."}</p>}
+          {(reply || sending) && (
+            <div className="relative mb-2">
+              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap pr-8 text-sm text-[rgb(var(--sky-ink)/0.75)]">{reply || "..."}</p>
+              {reply && !sending && (
+                <button type="button" onClick={() => setReply("")} aria-label="Hide Sage's reply" title="Hide" className="absolute right-0 top-0 grid h-7 w-7 place-items-center rounded-full text-[rgb(var(--sky-ink)/0.5)] hover:bg-[rgb(var(--sky-ink)/0.08)] hover:text-[rgb(var(--sky-ink))]">
+                  ⌄
+                </button>
+              )}
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
